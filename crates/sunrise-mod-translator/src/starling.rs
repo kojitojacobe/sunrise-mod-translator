@@ -85,6 +85,8 @@ pub fn write(bundle: &Path, out: &Path, about: &About) -> Result<(), String> {
             copy_dir(&dir.join("assets"), &out.join("assets"))?;
         }
     }
+    let link = HOST.replace("__ENGINE__", &engine).replace("__ID__", &id);
+    slim_down(&out.join("crates"))?;
     let write = |path: &str, text: String| {
         let path = out.join(path);
         if let Some(dir) = path.parent() {
@@ -103,10 +105,20 @@ pub fn write(bundle: &Path, out: &Path, about: &About) -> Result<(), String> {
     )?;
     write("sunrise-mod.toml", manifest(&id, about))?;
     write("LICENSE-JavaS", LICENSE.to_owned())?;
-    write(
-        "src/lib.rs",
-        HOST.replace("__ENGINE__", &engine).replace("__ID__", &id),
-    )
+    write("src/lib.rs", link)
+}
+
+/// Leaves the runtime's tests out of the crates in `crates` ([`crate::slim`]).
+fn slim_down(crates: &Path) -> Result<(), String> {
+    for name in ["runtime", "mapping"] {
+        let Ok(files) = fs::read_dir(crates.join(name).join("src")) else { continue };
+        for path in files.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "rs")) {
+            let failed = |e: std::io::Error| format!("{}: {e}", path.display());
+            let text = fs::read_to_string(&path).map_err(failed)?;
+            fs::write(&path, crate::slim::without_tests(&text)).map_err(failed)?;
+        }
+    }
+    Ok(())
 }
 
 fn manifest(id: &str, about: &About) -> String {

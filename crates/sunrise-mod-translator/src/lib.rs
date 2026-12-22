@@ -1766,6 +1766,7 @@ pub mod bundle;
 pub mod codegen;
 pub mod insn;
 pub mod props;
+pub mod slim;
 pub mod split;
 pub mod starling;
 pub mod vanilla_assets;
