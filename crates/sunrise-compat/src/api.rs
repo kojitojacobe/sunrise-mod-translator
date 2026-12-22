@@ -625,7 +625,45 @@ thread_local! {
     static PROBING: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
+/// A key with the class of what it is called on, each by its address and length.
+type KeyOnClass = (usize, usize, usize, usize);
+
+thread_local! {
+    /// The method that answers for a field of the game's object nothing keeps under its own name,
+    /// once [`call_nested`] has found it: looked for anew, each read of the field asked every
+    /// module and every class above first.
+    static FIELD_GETTERS: std::cell::RefCell<crate::HashMap<KeyOnClass, &'static str>> = std::cell::RefCell::new(crate::HashMap::default());
+}
+
+fn on_class(rt: &Rt, key: &'static str, args: &[V]) -> KeyOnClass {
+    let class = args.first().map_or("", |&v| rt.class_of(v));
+    (key.as_ptr() as usize, key.len(), class.as_ptr() as usize, class.len())
+}
+
+/// The field `key` reads, through the method found for it before ([`FIELD_GETTERS`]). None where
+/// none was, the object holds the field by now, or the method no longer answers.
+fn known_getter(rt: &mut Rt, key: &'static str, args: &[V]) -> Option<V> {
+    let (_, field) = key.split_once(".$")?;
+    let getter = FIELD_GETTERS.with(|g| g.borrow().get(&on_class(rt, key, args)).copied())?;
+    let field = field.split_once(".()")?.0;
+    if rt.get_field(*args.first()?, field) != V::Void {
+        return None;
+    }
+    let seen = rt.unmapped.get(getter).copied().unwrap_or(0);
+    PROBING.with(|p| p.set(p.get() + 1));
+    let r = call_nested(rt, getter, args);
+    PROBING.with(|p| p.set(p.get() - 1));
+    if rt.unmapped.get(getter).copied().unwrap_or(0) == seen {
+        return Some(r);
+    }
+    uncount(rt, getter);
+    None
+}
+
 fn call_nested(rt: &mut Rt, key: &'static str, args: &[V]) -> V {
+    if let Some(v) = known_getter(rt, key, args) {
+        return v;
+    }
     let since = crate::misses();
     let r = call_exact(rt, key, args);
     if crate::misses() == since || !crate::missed_since(key, since) {
@@ -688,6 +726,8 @@ fn call_nested(rt: &mut Rt, key: &'static str, args: &[V]) -> V {
             PROBING.with(|p| p.set(p.get() - 1));
             if rt.unmapped.get(asked).copied().unwrap_or(0) == seen {
                 uncount(rt, key);
+                let id = on_class(rt, key, args);
+                FIELD_GETTERS.with(|g| g.borrow_mut().insert(id, asked));
                 return r2;
             }
             uncount(rt, asked);
@@ -2043,8 +2083,57 @@ fn intrinsic(key: &str) -> Option<(Intrinsic, bool)> {
         ITERATOR_NEXT => (crate::jutil::iterator_next, false),
         ENTRY_GET_KEY => (|rt, args| crate::jutil::entry_part(rt, args, false), true),
         ENTRY_GET_VALUE => (|rt, args| crate::jutil::entry_part(rt, args, true), true),
+        // What a mod's HUD asks again and again at every frame. `world`, which claims nearly
+        // every key, took longer to find (or to decline) each than the answer takes.
+        "java/util/List.size.()I" | "java/util/ArrayList.size.()I" | "java/util/Vector.size.()I" => {
+            (|rt, args| crate::jutil::plain_list(rt, args).map(|l| V::I(l.len() as i32)), true)
+        }
+        "java/util/List.isEmpty.()Z" | "java/util/ArrayList.isEmpty.()Z" | "java/util/Vector.isEmpty.()Z" => {
+            (|rt, args| crate::jutil::plain_list(rt, args).map(|l| V::I(i32::from(l.is_empty()))), true)
+        }
+        "java/util/List.get.(I)Ljava/lang/Object;"
+        | "java/util/ArrayList.get.(I)Ljava/lang/Object;"
+        | "java/util/Vector.get.(I)Ljava/lang/Object;" => {
+            // (An index out of the list is left to the modules.)
+            (|rt, args| crate::jutil::plain_list(rt, args)?.get(usize::try_from(args.get(1)?.i()).ok()?).copied(), true)
+        }
+        "java/lang/Boolean.booleanValue.()Z" => {
+            (|rt, args| (rt.class_of(this(args)) == "java/lang/Boolean").then(|| rt.get_field(this(args), "value")), true)
+        }
+        "net/minecraft/util/Mth.floor.(D)I" => (|_, args| Some(V::I(this(args).d().floor() as i32)), true),
+        "net/minecraft/util/Mth.floor.(F)I" => (|_, args| Some(V::I(this(args).f().floor() as i32)), true),
+        "net/minecraft/util/Mth.ceil.(D)I" => (|_, args| Some(V::I(this(args).d().ceil() as i32)), true),
+        "net/minecraft/util/Mth.ceil.(F)I" => (|_, args| Some(V::I(this(args).f().ceil() as i32)), true),
+        // A mod's own event (`neo`'s arm for it).
+        "net/neoforged/bus/api/Event.isCanceled.()Z" | "net/neoforged/bus/api/ICancellableEvent.isCanceled.()Z" => {
+            (|rt, args| (rt.cid(this(args)) != 0).then(|| V::I(rt.get_field(this(args), "$canceled").i())), true)
+        }
+        "net/minecraft/world/food/FoodProperties.nutrition.()I" => (|rt, args| food_part(rt, args, "nutrition"), true),
+        "net/minecraft/world/food/FoodProperties.saturation.()F" => (|rt, args| food_part(rt, args, "saturation"), true),
+        "net/minecraft/world/food/FoodProperties.canAlwaysEat.()Z" => (|rt, args| food_part(rt, args, "canAlwaysEat"), true),
+        // The client's own player.
+        "net/minecraft/world/entity/player/Player.getFoodData.()Lnet/minecraft/world/food/FoodData;" => {
+            (|rt, args| client_player(rt, args).then(|| rt.interned.get("compat:food-data").copied())?, true)
+        }
+        "net/minecraft/world/entity/player/Player.getVehicle.()Lnet/minecraft/world/entity/Entity;" => (
+            |rt, args| {
+                client_player(rt, args)
+                    .then(|| crate::riding::player_call(rt, "getVehicle", "()Lnet/minecraft/world/entity/Entity;", args))?
+            },
+            true,
+        ),
         _ => return None,
     })
+}
+
+/// A component of the game's food record, as [`crate::records`] reads it.
+fn food_part(rt: &Rt, args: &[V], name: &'static str) -> Option<V> {
+    let food = *args.first()?;
+    (rt.class_of(food) == "net/minecraft/world/food/FoodProperties").then(|| rt.get_field(food, name)).filter(|v| *v != V::Void)
+}
+
+fn client_player(rt: &Rt, args: &[V]) -> bool {
+    args.first().is_some_and(|&p| rt.class_of(p) == "net/minecraft/client/player/LocalPlayer")
 }
 
 /// Tests (and `SUNRISE_COMPAT_CHECK_DISPATCH=1`): a reading intrinsic's answer `v` is the one the
@@ -4526,7 +4615,10 @@ pub fn get_static(rt: &mut Rt, key: &'static str) -> V {
         return all;
     }
     if let Some((o, f)) = key.split_once('.')
-        && let Some(v) = crate::network::get_static(rt, o, f)
+        // (26.3's own names, which no other module knows, first: a HUD reads `GUI_TEXTURED` for
+        // each thing it draws.)
+        && let Some(v) = crate::names26::get_static(rt, o, f)
+            .or_else(|| crate::network::get_static(rt, o, f))
             .or_else(|| crate::worldgen::get_static(rt, o, f))
             .or_else(|| crate::api_common::get_static(rt, o, f))
             .or_else(|| crate::render::get_static(rt, o, f))
@@ -4562,7 +4654,6 @@ pub fn get_static(rt: &mut Rt, key: &'static str) -> V {
             .or_else(|| crate::particles::get_static(rt, o, f))
             .or_else(|| crate::particle_engine::get_static(rt, o, f))
             .or_else(|| crate::food::get_static(rt, o, f))
-            .or_else(|| crate::names26::get_static(rt, o, f))
             .or_else(|| crate::attributes::get_static(rt, o, f))
             .or_else(|| crate::enchantments::get_static(rt, o, f))
             .or_else(|| crate::events::get_static(rt, o, f))
@@ -5162,6 +5253,74 @@ mod tests {
         assert_eq!(fast, each(&mut rt, list, true));
         let queue = rt.alloc("java/util/PriorityQueue", Data::List(vec![V::I(1)]));
         assert_eq!(each(&mut rt, queue, false), (None, vec![]));
+    }
+
+    /// What a HUD asks at every frame, answered at once (tests check each reading intrinsic
+    /// against the modules' answer): and what those leave to the modules, still answered.
+    #[test]
+    fn a_huds_calls_are_answered_as_the_modules_do() {
+        const FLOOR: &str = "net/minecraft/util/Mth.floor.(D)I";
+        const CEIL: &str = "net/minecraft/util/Mth.ceil.(F)I";
+        const CANCELED: &str = "net/neoforged/bus/api/Event.isCanceled.()Z";
+        crate::install();
+        let mut rt = Rt::new();
+        let rt = &mut rt;
+        for (x, floor, ceil) in [(1.5, 1, 2), (-1.5, -2, -1), (3.0, 3, 3), (-0.25, -1, 0)] {
+            assert_eq!(call(rt, FLOOR, &[V::D(x)]), V::I(floor));
+            assert_eq!(call(rt, CEIL, &[V::F(x as f32)]), V::I(ceil));
+        }
+        for class in ["java/util/ArrayList", "java/util/Vector"] {
+            let l = rt.alloc(class, Data::List(vec![V::I(7), V::NULL]));
+            let key = |rt: &mut Rt, rest: &str| rt.static_key(&format!("{class}.{rest}"));
+            let (size, empty, get) = (key(rt, "size.()I"), key(rt, "isEmpty.()Z"), key(rt, "get.(I)Ljava/lang/Object;"));
+            assert_eq!(call(rt, size, &[l]), V::I(2), "{class}");
+            assert_eq!(call(rt, empty, &[l]), V::I(0), "{class}");
+            assert_eq!(call(rt, get, &[l, V::I(0)]), V::I(7), "{class}");
+            assert_eq!(call(rt, get, &[l, V::I(1)]), V::NULL, "{class}");
+            for out in [-1, 2] {
+                assert!(crate::jutil::plain_list(rt, &[l]).is_some_and(|items| items.get(out as usize).is_none()));
+                assert!(intrinsic(get).unwrap().0(rt, &[l, V::I(out)]).is_none(), "{class} {out}");
+            }
+        }
+        for on in [true, false] {
+            let boxed = boolean_of(rt, on);
+            assert_eq!(call(rt, "java/lang/Boolean.booleanValue.()Z", &[boxed]), V::I(i32::from(on)));
+        }
+        // A mod's own event: not canceled until it is.
+        rt.class_ids.insert("test/OverlayEvent", 9);
+        rt.supers.insert("test/OverlayEvent", "net/neoforged/bus/api/Event");
+        let ev = rt.new_object("test/OverlayEvent");
+        assert_eq!(call(rt, CANCELED, &[ev]), V::I(0));
+        call(rt, "net/neoforged/bus/api/ICancellableEvent.setCanceled.(Z)V", &[ev, V::I(1)]);
+        assert_eq!(call(rt, CANCELED, &[ev]), V::I(1));
+    }
+
+    fn boolean_of(rt: &mut Rt, on: bool) -> V {
+        call(rt, "java/lang/Boolean.valueOf.(Z)Ljava/lang/Boolean;", &[V::I(i32::from(on))])
+    }
+
+    /// A field of the game's object read through its getter is read anew each time, the getter
+    /// found once ([`known_getter`]); what the object comes to hold under the field's name wins.
+    #[test]
+    fn a_field_read_through_its_getter_follows_the_game() {
+        const EXHAUSTION: &str = "net/minecraft/world/food/FoodData.$exhaustionLevel.()F";
+        crate::install();
+        let mut rt = Rt::new();
+        let mut food = V::NULL;
+        for exhaustion in [2.5, 1.0, 0.0] {
+            let vitals = crate::host::VitalsView { exhaustion, ..Default::default() };
+            let mut h = crate::host::MemoryHost { player_id: Some(0xabc), vitals: Some(vitals), ..Default::default() };
+            rt.with_host(&mut h, |rt| {
+                if food == V::NULL {
+                    let player = crate::menus::server_player(rt, 0xabc);
+                    food = call(rt, "net/minecraft/world/entity/player/Player.getFoodData.()Lnet/minecraft/world/food/FoodData;", &[player]);
+                }
+                assert_eq!(call(rt, EXHAUSTION, &[food]), V::F(exhaustion));
+            });
+        }
+        assert!(rt.unmapped.is_empty(), "{:?}", rt.unmapped);
+        rt.put_field(food, "exhaustionLevel", V::F(9.0));
+        assert_eq!(call(&mut rt, EXHAUSTION, &[food]), V::F(9.0));
     }
 
     /// The libraries' and the game's throwables that no module models answer `Throwable`'s own

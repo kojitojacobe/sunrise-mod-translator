@@ -5612,6 +5612,16 @@ pub(crate) fn plain_list_for_each(rt: &mut Rt, args: &[V]) -> Option<V> {
     list_for_each(rt, this, args.get(1).copied().unwrap_or_default())
 }
 
+/// The elements of the list a call is on, for the API's intrinsics of `size()`, `isEmpty()` and
+/// `get(i)`: only of Java's own `ArrayList` and `Vector`; any other is left to the modules.
+pub(crate) fn plain_list<'a>(rt: &'a Rt, args: &[V]) -> Option<&'a [V]> {
+    let o = rt.heap.get(args.first()?.r() as usize)?;
+    match &o.data {
+        Data::List(items) if matches!(o.class, "java/util/ArrayList" | "java/util/Vector") => Some(items),
+        _ => None,
+    }
+}
+
 /// A key the map at `m` doesn't hold, where the map is `Item.BY_BLOCK` and the key one of the
 /// game's own blocks (a plain `Block` named by its id): the game's block items are learnt as they
 /// are asked for ([`crate::creative::game_block_item`]). None for any other map or key.

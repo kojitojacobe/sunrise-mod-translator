@@ -2467,6 +2467,15 @@ fn register_layer(rt: &mut Rt, before: bool, other: Option<String>, id: V, layer
     if let Some(Data::List(l)) = rt.heap.get_mut(list.r() as usize).map(|o| &mut o.data) {
         l.insert(index.min(l.len()), e);
     }
+    layers_changed(rt);
+}
+
+/// The game's layers found with none of the mods' at them (`<layer>/<pre>`) are kept on the layer
+/// list as fields: the game tells of dozens at every frame, and most draw nothing of a mod's.
+/// Forgotten as the list changes.
+fn layers_changed(rt: &mut Rt) {
+    let list = layer_list(rt);
+    rt.side_fields.remove(&list.r());
 }
 
 fn layers_event(rt: &mut Rt, name: &str, args: &[V]) -> Option<V> {
@@ -2498,6 +2507,7 @@ fn layers_event(rt: &mut Rt, name: &str, args: &[V]) -> Option<V> {
                     rt.put_field(e, "$replaces", V::I(1));
                 }
             }
+            layers_changed(rt);
         }
         _ => return None,
     }
@@ -2516,27 +2526,42 @@ fn layers_at(rt: &mut Rt, layer: &str, pre: bool) -> Vec<(V, bool)> {
 
 /// [`layers_at`], each with its name: a replacement's is the vanilla layer's it stands in for.
 fn named_layers_at(rt: &mut Rt, layer: &str, pre: bool) -> Vec<(String, V, bool)> {
+    let list = layer_list(rt);
+    let empty = rt.static_key(&format!("{layer}/{pre}"));
+    if rt.get_field(list, empty) == V::I(1) {
+        return Vec::new();
+    }
+    let found = layers_found(rt, layer, pre);
+    if found.is_empty() {
+        rt.put_field(list, empty, V::I(1));
+    }
+    found
+}
+
+fn layers_found(rt: &mut Rt, layer: &str, pre: bool) -> Vec<(String, V, bool)> {
     let mut out = Vec::new();
-    let mut anchor: Option<String> = None;
-    for e in layer_entries(rt) {
-        let id = rt.str_of(rt.get_field(e, "$id")).unwrap_or("").to_owned();
+    let entries = layer_entries(rt);
+    let rt = &*rt;
+    let mut anchor: Option<&str> = None;
+    for e in entries {
+        let id = rt.str_of(rt.get_field(e, "$id")).unwrap_or("");
         let drawn = rt.get_field(e, "$layer");
-        let vanilla = VANILLA_LAYERS.contains(&id.as_str());
+        let vanilla = VANILLA_LAYERS.contains(&id);
         if vanilla {
-            if drawn.r() != 0 && rt.get_field(e, "$replaces").i() != 0 && replaceable(&id) == Some(layer) && pre {
-                out.push((id.clone(), drawn, true));
+            if pre && drawn.r() != 0 && rt.get_field(e, "$replaces").i() != 0 && replaceable(id) == Some(layer) {
+                out.push((id.to_owned(), drawn, true));
             }
             anchor = Some(id);
             continue;
         }
         let told = rt.str_of(rt.get_field(e, "$before")).and_then(replaceable);
-        let (hook, before) = match (told, &anchor) {
+        let (hook, before) = match (told, anchor) {
             (Some(b), _) => (b, true),
             (None, Some(a)) => hook_after(a),
             (None, None) => ("minecraft:hotbar", true),
         };
         if hook == layer && before == pre {
-            out.push((id, drawn, false));
+            out.push((id.to_owned(), drawn, false));
         }
     }
     out
@@ -3072,6 +3097,11 @@ mod tests {
         assert_eq!(layers_at(&mut rt, "minecraft:hotbar", false), vec![(b, false), (a, false)]);
         assert_eq!(layers_at(&mut rt, "minecraft:air_level", false), vec![(c, false)]);
         assert!(layers_at(&mut rt, "minecraft:player_health", false).is_empty());
+        // One registered where there was none, and that was asked: found there from then on.
+        assert!(layers_at(&mut rt, "minecraft:title", false).is_empty());
+        let (title, id_t, t) = (rt.string("minecraft:title"), rt.string("create:title"), rt.new_object("Layer"));
+        layers_event(&mut rt, "registerAbove", &[V::NULL, title, id_t, t]);
+        assert_eq!(layers_at(&mut rt, "minecraft:title", false), vec![(t, false)]);
         // Below a row: as that row begins, not after the bars, which the game draws later.
         let health = rt.string("minecraft:player_health");
         let (id_e, e) = (rt.string("appleskin:health_offset"), rt.new_object("Layer"));
