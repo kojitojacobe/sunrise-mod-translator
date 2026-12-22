@@ -11,7 +11,7 @@ SPEC = importlib.util.spec_from_file_location(
 tp = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(tp)
 
-REPORT = """horizon-compat: saved data  not read (no world folder); it won't be saved over
+REPORT = """sunrise-compat: saved data  not read (no world folder); it won't be saved over
   mapped: 90 of 100 API methods (90.0%), 950 of 1000 class uses (95.0%)
   missing    30 net/minecraft/data/recipes/ShapedRecipeBuilder.save.(Lnet/minecraft/data/recipes/RecipeOutput;)V
   missing    12 net/minecraft/client/Minecraft.getTextureManager.()Lnet/minecraft/client/renderer/texture/TextureManager;

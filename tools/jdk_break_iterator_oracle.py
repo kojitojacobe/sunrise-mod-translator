@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JDK oracle for horizon-compat's `java.text.BreakIterator` (crates/horizon-compat/src/breaks.rs).
+"""JDK oracle for sunrise-compat's `java.text.BreakIterator` (crates/sunrise-compat/src/breaks.rs).
 
 Reads the cases of the test `text_breaks_where_the_jdks_iterators_break_it`, runs each text through
 the JDK's own iterators (the root locale's) and prints the rows as the JDK breaks them, in the test's
@@ -18,7 +18,7 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-TEST = ROOT / "crates/horizon-compat/src/breaks.rs"
+TEST = ROOT / "crates/sunrise-compat/src/breaks.rs"
 ROW = re.compile(r'^\s*\("(\w+)", "((?:[^"\\]|\\.)*)", &\[([0-9, ]*)\]\),\s*$')
 
 ORACLE = r"""

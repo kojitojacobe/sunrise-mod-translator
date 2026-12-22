@@ -2,7 +2,7 @@
   "hooks": [
     {
       "name": "recipe_lookup",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_recipe_lookup",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_recipe_lookup",
       "neoforge": "none (JEI's IRecipesGui.show and EMI's EmiApi.displayRecipes/displayUses, called by other mods through the viewer's own API)",
       "side": "client",
       "cancellable": true,
@@ -15,7 +15,7 @@
   "helpers": [
     {
       "name": "show_recipes",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_show_recipes"
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_show_recipes"
     }
   ],
   "rust_summary": "a mod asking the recipe viewer to show a stack's recipes or uses, or to act on a key over it (`native_show_recipes`, heard as `native_recipe_lookup`).",

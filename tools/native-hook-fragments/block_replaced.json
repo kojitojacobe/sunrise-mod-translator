@@ -2,7 +2,7 @@
   "hooks": [
     {
       "name": "block_replaced",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_block_replaced",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_block_replaced",
       "neoforge": "BlockBehaviour.onRemove, BlockBehaviour.onPlace",
       "side": "server",
       "cancellable": false,

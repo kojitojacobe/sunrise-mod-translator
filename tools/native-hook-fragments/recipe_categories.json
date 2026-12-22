@@ -2,7 +2,7 @@
   "hooks": [
     {
       "name": "recipe_categories",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_recipe_categories",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_recipe_categories",
       "neoforge": "none (JEI's IRecipeCategory and IRecipeRegistration, registered through the viewer's own API)",
       "side": "client",
       "mod_api": {
@@ -14,15 +14,15 @@
   "helpers": [
     {
       "name": "collect_recipe_categories",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_collect_recipe_categories"
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_collect_recipe_categories"
     },
     {
       "name": "recipe_categories_changed",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_recipe_categories_changed"
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_recipe_categories_changed"
     },
     {
       "name": "recipe_categories_version",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_recipe_categories_version"
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_recipe_categories_version"
     }
   ],
   "rust_summary": "mods' own recipe categories for recipe viewers, outputs with chances (`native_recipe_categories`, `native_collect_recipe_categories`).",

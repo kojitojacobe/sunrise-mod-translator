@@ -2,14 +2,14 @@
   "hooks": [
     {
       "name": "stateful_block_entity",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_stateful_block_entity",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_stateful_block_entity",
       "mod_api": {
         "contract": "listen"
       }
     },
     {
       "name": "block_entity_from_state",
-      "target": "horizon_client::game::native_hooks::GameLevel<'_>::native_block_entity_from_state",
+      "target": "sunrise_client::game::native_hooks::GameLevel<'_>::native_block_entity_from_state",
       "mod_api": {
         "contract": "replace",
         "out": "entity"

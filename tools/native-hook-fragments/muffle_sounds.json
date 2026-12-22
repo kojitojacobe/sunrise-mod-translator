@@ -3,7 +3,7 @@
   "helpers": [
     {
       "name": "muffle_sounds",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_muffle_sounds"
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_muffle_sounds"
     }
   ],
   "rust_summary": "a muffle of the game's sounds that fades back (`native_muffle_sounds`), as ears ringing after a blast hear them.",

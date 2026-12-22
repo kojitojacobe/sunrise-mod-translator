@@ -2,7 +2,7 @@
   "hooks": [
     {
       "name": "block_entity_components",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_block_entity_components",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_block_entity_components",
       "mod_api": false
     }
   ],

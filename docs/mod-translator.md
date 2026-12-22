@@ -1,7 +1,7 @@
 # Mod translator: NeoForge jars to native Rust mods
 
-Goal (owner request, 2026-11-01): drop a NeoForge mod or modpack in, get native Rust Horizon mods out.
-No JVM at runtime: performance is the point of Horizon.
+Goal (owner request, 2026-11-01): drop a NeoForge mod or modpack in, get native Rust Sunrise mods out.
+No JVM at runtime: performance is the point of Sunrise.
 
 ## Design
 
@@ -10,28 +10,28 @@ mod.jar ──► class parser ──► IR (stack → SSA-ish locals) ──►
                                                      │
                                 calls to net.minecraft.* / net.neoforged.*
                                                      ▼
-                               horizon-compat: Rust implementations of the
-                               Java API surface mods use, mapped onto Horizon
+                               sunrise-compat: Rust implementations of the
+                               Java API surface mods use, mapped onto Sunrise
 ```
 
-1. **Content carry-over** (exists: `horizon-port-pack install`): assets, data, recipes, loot, tags, worldgen.
-2. **Class parser** (`crates/horizon-mod-translator/src/class.rs`): constant pool, fields, methods, code.
+1. **Content carry-over** (exists: `sunrise-port-pack install`): assets, data, recipes, loot, tags, worldgen.
+2. **Class parser** (`crates/sunrise-mod-translator/src/class.rs`): constant pool, fields, methods, code.
 3. **Registration extraction**: interpret static initialisers symbolically (`DeferredRegister`,
-   `BlockBehaviour.Properties` chains, `Item.Properties`) into Horizon registry entries. Covers the code
+   `BlockBehaviour.Properties` chains, `Item.Properties`) into Sunrise registry entries. Covers the code
    of most data/logic-tier mods without generating Rust at all.
-4. **Bytecode → Rust codegen** for behaviour methods (use, tick, place, events), against `horizon-compat`.
-5. **horizon-compat**: the Java API surface (Block, Item, Level, BlockPos, ItemStack, events) mapped onto
-   Horizon's native hooks (`native-hooks.json`). Grows by coverage reports: the translator lists every
+4. **Bytecode → Rust codegen** for behaviour methods (use, tick, place, events), against `sunrise-compat`.
+5. **sunrise-compat**: the Java API surface (Block, Item, Level, BlockPos, ItemStack, events) mapped onto
+   Sunrise's native hooks (`native-hooks.json`). Grows by coverage reports: the translator lists every
    unmapped Java method per mod, so we implement the most-called first.
 6. **Create and friends** need block entities, kinetic networks, contraptions and custom renderers in
-   Horizon's native mod API first; they are the last milestone.
+   Sunrise's native mod API first; they are the last milestone.
 
 ## Progress (update after every step; commit on branch `mod-translator`)
 
-- [x] `install` command: jar/folder/pack → `horizon-mods/` (commit 40c07a2). Tested on Macaw's Fences
+- [x] `install` command: jar/folder/pack → `sunrise-mods/` (commit 40c07a2). Tested on Macaw's Fences
       (150 blocks, 222 recipes) and Create (content refused: code). Not yet checked in game: needs
-      `versions/26.3/26.3.jar` in the Minecraft folder (play 26.3 once) to run `horizon-prepare`.
-- [x] Class parser + API coverage report (`cargo run -p horizon-mod-translator -- coverage <jar>`).
+      `versions/26.3/26.3.jar` in the Minecraft folder (play 26.3 once) to run `sunrise-prepare`.
+- [x] Class parser + API coverage report (`cargo run -p sunrise-mod-translator -- coverage <jar>`).
       Measured: Macaw's Fences 19 classes / 89 API methods; Create 2692 classes, 24833 methods,
       3579 distinct API methods. Top Create calls: BlockState.getValue/getBlock/setValue,
       Direction, Level.getBlockState/getBlockEntity, ItemStack, BlockPos, Vec3, CompoundTag.
@@ -39,8 +39,8 @@ mod.jar ──► class parser ──► IR (stack → SSA-ish locals) ──►
       (DeferredRegister, Registry.register, Registrate). Macaw's Fences: 180 blocks + 180 items (matches
       carry). Create: 187 blocks, 114 block entity types, 53 items.
 - [ ] Feed code registrations into the carry (blocks the data alone misses)
-- [x] Codegen core + horizon-compat runtime: `codegen.rs` translates all non-exception opcodes;
-      differential test (`cargo test -p horizon-mod-translator --test differential`) matches the JVM on 47
+- [x] Codegen core + sunrise-compat runtime: `codegen.rs` translates all non-exception opcodes;
+      differential test (`cargo test -p sunrise-mod-translator --test differential`) matches the JVM on 47
       results (loops, long/float math, switch, arrays, objects, virtual + super dispatch, statics).
       Gaps: invokedynamic (lambdas, string concat), try/catch, multianewarray, dup2_x2, instanceof over
       superclasses.
@@ -52,25 +52,25 @@ mod.jar ──► class parser ──► IR (stack → SSA-ish locals) ──►
       compiles clean in 9 s. Create: 1.16M lines in 69 files; unsupported: record ObjectMethods (487),
       SwitchBootstraps.typeSwitch (1), multianewarray (2). Create's translated crate compiles with 0 errors (debug, 136 s).
 - [x] Records (ObjectMethods equals/hashCode/toString) and multianewarray; differential 65 results.
-- [x] Runtime ↔ game: `horizon_compat::host::Host` (MemoryHost for tests), `glue::{tick_block, random_tick,
+- [x] Runtime ↔ game: `sunrise_compat::host::Host` (MemoryHost for tests), `glue::{tick_block, random_tick,
       neighbor_changed}`, generated `init` (callbacks, `overrides` table) and `start` (runs registering
       classes' static init, resolves DeferredRegister suppliers), lazy `<clinit>`, API for DeferredRegister,
       Level get/setBlock, BlockState, Blocks.*, builder chains. Test `--test hook`: a NeoForge-style mod
       compiled against our stubs registers `testmod:grow` and its tick changes the world; 0 unmapped.
-- [x] Native-mod bundle: `horizon-mod-translator bundle <jar> <out>` writes horizon-mixin.toml (HEAD
+- [x] Native-mod bundle: `sunrise-mod-translator bundle <jar> <out>` writes sunrise-mixin.toml (HEAD
       injections on tick_block, random_tick), helpers implementing Host over GameLevel, and `engine/` (the
-      translated code + horizon-compat inlined as `engine::compat`: horizon-mixins allows bundle crates
+      translated code + sunrise-compat inlined as `engine::compat`: sunrise-mixins allows bundle crates
       only registry deps, no path/workspace/package). New GameLevel helpers (API 81):
-      `native_state_text`, `native_set_state_text`. horizon-mixins (pinned ddd9700) applies the test
+      `native_state_text`, `native_set_state_text`. sunrise-mixins (pinned ddd9700) applies the test
       bundle to a symlink-free copy of the tree: status ok. Modded game builds (fast profile).
 - [x] IN GAME: the bundle step also writes a content mod for code-registered blocks (template
       grass_block for random ticks; this build has no `random_ticks` field). Test mod jar → bundle →
-      horizon-mixins apply → modded horizon-client → launched offscreen (horizon-ctl, fresh HORIZON_HOME,
+      sunrise-mixins apply → modded sunrise-client → launched offscreen (sunrise-ctl, fresh SUNRISE_HOME,
       `--dev-mod content`, resources prepared from the official 26.3 client/server jars + libraries,
       SHA-1 checked, kept in scratch): `/setblock 0 120 0 testmod:grow`, random_tick_speed 1000 → the
       translated randomTick/tick put stone above, then dirt. Repro: see "In-game test" below.
-- [x] `horizon-port-pack install` translates every jar's code too (single jars, folders, packs via
-      inventory jar paths) into `<game>/horizon-native-mods/<id>_translated/`, plus the content mod for
+- [x] `sunrise-port-pack install` translates every jar's code too (single jars, folders, packs via
+      inventory jar paths) into `<game>/sunrise-native-mods/<id>_translated/`, plus the content mod for
       code-registered blocks. Drop of Fences + Create: both translated; Create's only gap is one typeSwitch.
 - [x] API coverage metric in `coverage` (each API method called once through the runtime). api_common:
       state properties (vanilla + mod bool/int/enum, interned identity), CompoundTag, Vec3, ItemStack/Item,
@@ -85,18 +85,18 @@ mod.jar ──► class parser ──► IR (stack → SSA-ish locals) ──►
       `native_state_text_at` / `native_set_state_text_at`, API 81; Compound<->Nbt keeping unmodelled tags).
       IN GAME: `testmod:counter`'s translated block entity ticks each server tick and places stone on its
       3rd tick; random ticks of mod blocks are always the mod's (template behaviour suppressed).
-- [ ] Next: a `horizon-native-mods` bundle per mod whose hooks
+- [ ] Next: a `sunrise-native-mods` bundle per mod whose hooks
       (tick_block, use_item_on, neighbor_changed, place_block, block_entity_tick...) call the mod's overrides
-      through `vcall`; (2) grow `horizon-compat/src/api.rs` by the coverage list (Level, BlockState,
+      through `vcall`; (2) grow `sunrise-compat/src/api.rs` by the coverage list (Level, BlockState,
       ItemStack, CompoundTag, Vec3 first); (3) API callbacks into lambdas (DeferredRegister suppliers);
-      (4) in-game test (needs versions/26.3/26.3.jar for horizon-prepare).
+      (4) in-game test (needs versions/26.3/26.3.jar for sunrise-prepare).
 - [ ] Old: then a `translate` CLI that emits a
       native-mod crate wired to hooks.
-- [ ] (old plan item) Plan: `crates/horizon-compat` = runtime (V enum: I/J/F/D/Ref,
+- [ ] (old plan item) Plan: `crates/sunrise-compat` = runtime (V enum: I/J/F/D/Ref,
       object heap, static fields) + API impls keyed by mangled `owner.name.desc`; unmapped → logging stub.
-      Codegen (`horizon-mod-translator/src/codegen.rs`): one Rust fn per Java method, body = `loop { match pc }`
+      Codegen (`sunrise-mod-translator/src/codegen.rs`): one Rust fn per Java method, body = `loop { match pc }`
       state machine over decoded insns; invokes on mod classes → generated fns with a class-name vtable;
-      invokes on API → `horizon_compat::api::call`. Hooks: wire overridden Block/BlockEntity methods to
+      invokes on API → `sunrise_compat::api::call`. Hooks: wire overridden Block/BlockEntity methods to
       native hooks (tick_block, block_entity_tick, use_item_on, neighbor_changed, update_shape, place_block).
       Typed locals from descriptors later (perf).
 - [ ] In-game verification
@@ -106,46 +106,46 @@ mod.jar ──► class parser ──► IR (stack → SSA-ish locals) ──►
 `git checkout mod-translator`, read this file, take the first unchecked item.
 
 The scratchpad (`/private/tmp/...`) is cleaned by macOS of files nobody read for about three days: on 6 November it
-took the prepared resources, the horizon-mixins clone's working tree and parts of the build folders. After a pause,
+took the prepared resources, the sunrise-mixins clone's working tree and parts of the build folders. After a pause,
 run `scratchpad/keepalive.sh` (the round scripts run it); `git checkout -- .` restores a clone, and
-`target/fast/horizon-prepare --prepare --minecraft-dir "$HOME/Library/Application Support/minecraft"` the resources
+`target/fast/sunrise-prepare --prepare --minecraft-dir "$HOME/Library/Application Support/minecraft"` the resources
 (17 s with `.local` cached).
 
-Before a PR: `tools/check_public_tree.py` rejects every tracked `.java` outside `mods/horizon/src/`,
-and the translator's test fixtures (`crates/horizon-mod-translator/tests/fixtures/`: original test
+Before a PR: `tools/check_public_tree.py` rejects every tracked `.java` outside `mods/sunrise/src/`,
+and the translator's test fixtures (`crates/sunrise-mod-translator/tests/fixtures/`: original test
 sources and NeoForge API stubs the tests compile) are `.java`. The maintainer decides how to allow
 them (a path in the checker's allowlist, or the fixtures built from another form).
 
 ## Fast loop: the harness (use this first)
 
-The runtime is two crates: `horizon-compat-core` (the object model: `Rt`, values, heap, dispatch
-tables) and `horizon-compat` (the API mapping). The game bundle inlines both (direct calls). For
-tools, `bundle <jar> <out> --runtime <path to crates/horizon-compat-core>` makes an engine that
-depends on the core crate only and reaches the mapping through `Fns` (`horizon_compat::install()`).
-A harness that links that engine plus `horizon-compat` rebuilds only the mapping crate and relinks
+The runtime is two crates: `sunrise-compat-core` (the object model: `Rt`, values, heap, dispatch
+tables) and `sunrise-compat` (the API mapping). The game bundle inlines both (direct calls). For
+tools, `bundle <jar> <out> --runtime <path to crates/sunrise-compat-core>` makes an engine that
+depends on the core crate only and reaches the mapping through `Fns` (`sunrise_compat::install()`).
+A harness that links that engine plus `sunrise-compat` rebuilds only the mapping crate and relinks
 when a mapping changes; the engine recompiles only when generated code or the core changes
 (~10 min for Create at opt-level 1). The bundler rewrites only changed files, so don't delete the
 bundle directory between runs.
 
 ```sh
-horizon-mod-translator bundle create.jar cb-h --runtime $PWD/crates/horizon-compat-core
+sunrise-mod-translator bundle create.jar cb-h --runtime $PWD/crates/sunrise-compat-core
 # harness/Cargo.toml: engine = { package = "create-translated-engine", path = "../cb-h/engine" },
-#                     horizon-compat = { path = ".../crates/horizon-compat" }, [profile.release] opt-level = 1
-# main: horizon_compat::install(); engine::with_runtime(|rt| ...) ; drive glue::* with host::MemoryHost
-CARGO_INCREMENTAL=0 cargo build --release && HORIZON_COMPAT_TRACE=1 target/release/create-harness
+#                     sunrise-compat = { path = ".../crates/sunrise-compat" }, [profile.release] opt-level = 1
+# main: sunrise_compat::install(); engine::with_runtime(|rt| ...) ; drive glue::* with host::MemoryHost
+CARGO_INCREMENTAL=0 cargo build --release && SUNRISE_COMPAT_TRACE=1 target/release/create-harness
 ```
 
-Keep changes in the mapping (`horizon-compat`) where possible: a change to `horizon-compat-core`
+Keep changes in the mapping (`sunrise-compat`) where possible: a change to `sunrise-compat-core`
 rebuilds every engine. Minecraft's class families for `instanceof` are the mapping's
 (`api_common::api_is_a`) for that reason.
 
 ## In-game test
 
 ```sh
-cargo run -p horizon-mod-translator -- bundle testmod.jar out/          # out/{horizon-mixin.toml,*.rs,engine,content}
-horizon-mixins apply --workspace <symlink-free copy of this tree> --mods <dir with out/ minus content> --out stage
-(cd stage && cargo build --profile fast -p horizon-client --bin horizon-client)
-horizon-ctl launch --game stage/target/fast/horizon-client --world T --creative --offscreen --wait \
+cargo run -p sunrise-mod-translator -- bundle testmod.jar out/          # out/{sunrise-mixin.toml,*.rs,engine,content}
+sunrise-mixins apply --workspace <symlink-free copy of this tree> --mods <dir with out/ minus content> --out stage
+(cd stage && cargo build --profile fast -p sunrise-client --bin sunrise-client)
+sunrise-ctl launch --game stage/target/fast/sunrise-client --world T --creative --offscreen --wait \
   --resources <prepared> --dev-mod out/content --game-dir <scratch>
 ```
 Pass `--game-dir`: the game folder defaults to the working directory.
@@ -162,8 +162,8 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   superclasses (PipeBlock.NORTH...), and vanilla superclass definitions (RotatedPillarBlock gives axis...). Verified in
   game: fluid pipe, radial chassis, whistle extension, girder shaft, funnel, press and basin render.
 - [x] Bundles inject `right_click_block` → `glue::use_block` (main hand; a click the block takes cancels the game's own use).
-  Verified in game with `horizon-ctl interact`: testmod:switch toggles powered=false→true→false and places stone above.
-- [x] `HORIZON_COMPAT_TRACE=1` prints each unmapped API call once, from a real game. Create's first run showed
+  Verified in game with `sunrise-ctl interact`: testmod:switch toggles powered=false→true→false and places stone above.
+- [x] `SUNRISE_COMPAT_TRACE=1` prints each unmapped API call once, from a real game. Create's first run showed
   Java collections, its bundled libraries (Registrate) and NeoForge loading were missing, so no Create block got a
   block entity.
 - [x] `jutil.rs`: java.util collections, iterators, streams, atomics, Guava Table/Multimap, natively.
@@ -177,7 +177,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
 - [x] 2026-11-02 harness: Create registers 515 blocks, 550 items, 114 block entities, 8 fluids, no uncaught
   exceptions; shaft/creative_motor/cogwheel resolve to Create's classes with block entities that tick. Fixes: the
   `DeferredHolder` super constructor (Registrate's `RegistryEntry`), `Lazy`, `Registry.register`, loggers, `Pair`.
-- [x] Runtime split into horizon-compat-core + horizon-compat; `bundle --runtime` for the harness (see Fast loop).
+- [x] Runtime split into sunrise-compat-core + sunrise-compat; `bundle --runtime` for the harness (see Fast loop).
 - [x] `instanceof`/`isAssignableFrom` follow interfaces (generated init registers them) and Minecraft's families.
 - [x] Annotations parsed; `@EventBusSubscriber` classes and `bus.register(Class|obj)` listen with `@SubscribeEvent`
   methods; every `@Mod` class is constructed (bundled mods first); `NeoForge.EVENT_BUS`; `LevelEvent.Load` fires
@@ -200,14 +200,14 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   so the motor turned the wrong way and no shaft connected. Differential case `staticFields`.
 - [x] Registries read back (`getKey`, `get`, `containsKey`, `getHolder`, `keySet`, `holders`...), `registryAccess`,
   `Holder` reads, `ChatFormatting` constants, `CompoundTag.isEmpty/size/getAllKeys/copy`.
-- [x] `HORIZON_COMPAT_TRACE=1`: an uncaught exception prints the methods it left (`at Class.method`).
+- [x] `SUNRISE_COMPAT_TRACE=1`: an uncaught exception prints the methods it left (`at Class.method`).
 - Harness numbers before the static-field fix: 40 ticks of 4 kinetic block entities in ~30 ms (unoptimised
   string dispatch); motor Speed -16 (null FACING), shafts 0.
 - [x] 2026-11-02 harness kinetic test PASSES: creative motor east + 3 shafts along x, 40 ticks: motor Speed 16.0,
   every shaft Speed 16.0 with a Network id (Create's own RotationPropagator, KineticNetwork, stress values). 40
   ticks of the 4 block entities take 7.8 ms (class-id dispatch; 30 ms before), ~13 objects allocated per block
   entity tick. Engine compile 5 min (9 before). Load (all registrations) 0.2 s.
-- [x] Garbage collector (commit d02b30b, `horizon-compat-core/src/gc.rs`): mark and sweep from the runtime's roots
+- [x] Garbage collector (commit d02b30b, `sunrise-compat-core/src/gc.rs`): mark and sweep from the runtime's roots
   (statics, registries, interned values, strings, block entities, listeners, suppliers, `Rt::pinned`), freed slots
   reused. It runs at a hook's outermost entry (`Rt::safe_point`, no translated frame live) once the live count passes
   `collect_at`. Stress check in the harness (`GC_STRESS=1`: a collection at every hook entry): after load 33,641 of
@@ -218,7 +218,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
 - [x] Level services while ticking: `tickRateManager` (never frozen), `getChunkSource().blockChanged`,
   `dimensionType` (the overworld's), `getServer` (`getTickCount`, `overworld`), `sendParticles`, `Vec3i.ZERO`.
 - [x] 2026-11-02 IN-GAME kinetic test PASSES (`scratchpad/kinetic.sh`, game built with the regenerated bundle,
-  8.5 min when only the engine and horizon-client recompile): `/setblock` a creative motor (facing east) and three
+  8.5 min when only the engine and sunrise-client recompile): `/setblock` a creative motor (facing east) and three
   shafts, then `data get block`: motor `{Speed: 16.0f, Network: {Capacity: 262144.0f, AddedCapacity: 16384.0f,
   Id: -7971459268543L, Stress: 0.0f, Size: 1}}`, shaft `{Speed: 16.0f, Network: {Size: 3, Id: (the same)},
   Source: [I; -28, 65, 8]}`. Create's own kinetic code runs natively in the Rust game's server thread.
@@ -231,7 +231,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   (`ClientTickEvent`, catnip's `AnimationTickHolder`), and drawing through `native_block_entity_submit`
   (PoseStack, JOML, catnip's buffers as natives: one draw call per buffer, no per-vertex translated code).
   - [x] Runtime side (commit f12b0d9): setup events (common, client, `RegisterRenderers`), `enqueueWork` and
-    `CompletableFuture`, PoseStack/JOML/Axis natives (`horizon-compat/src/render.rs`), catnip's
+    `CompletableFuture`, PoseStack/JOML/Axis natives (`sunrise-compat/src/render.rs`), catnip's
     `SuperByteBuffer` as intrinsics drawn through `Host::draw_model` (one call per buffer), and the glue:
     `glue::render_block_entity`, `glue::block_entity_update_tag`, `glue::client_tick`, client `level`.
   - [x] Translator intrinsics: a method whose key is in `render::INTRINSICS` is emitted as
@@ -245,10 +245,10 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `DefaultSuperByteBuffer.rotate` returns null); `Quaternionf.setAngleAxis`, `Direction.toYRot`,
     Flywheel's `TransformStack.of` (a mixin method on `PoseStack`), `Collections.binarySearch`.
   - [x] Bundle hooks (`bundle.rs`, commit 6d96fea): `block_entity_submit` (Host: `partial_tick`, `draw_model`:
-    push, multiply the pose, draw, pop; light from `LightTexture.pack` to Horizon's `sky16 | block16 << 8`),
+    push, multiply the pose, draw, pop; light from `LightTexture.pack` to Sunrise's `sky16 | block16 << 8`),
     `block_entity_update_tag` (live tag, else the saved nbt), `tick` (client tick when `native_window()`),
     and `block_changed` → `native_block_entity_sync` in the server hosts.
-  - [x] Horizon: `BlockEntityDraw::transform([f32; 16])` and `Game::native_draw_model(draw, name, tint)` (named
+  - [x] Sunrise: `BlockEntityDraw::transform([f32; 16])` and `Game::native_draw_model(draw, name, tint)` (named
     models baked once per model library; fragment `block_entity_draw_model.json`).
   - [x] 2026-11-02 IN-GAME render test PASSES (`scratchpad/render.sh`): a creative motor and four shafts on a
     cleared stone floor, two screenshots 0.35 s apart: the shafts turn (their stripes move) and the motor
@@ -316,7 +316,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `waterlogged=true` (no `getFluidState` yet; fixed by fluids below), and blocks inheriting vanilla's rule
     without overriding it (analog lever) aren't asked. New game helpers `native_state_id_text`,
     `native_state_from_text` (API 81).
-  - [x] 2026-11-03 Fluids (`horizon-compat/src/fluids.rs`, 5 tests): vanilla's fluids (`Fluids.WATER`, one object
+  - [x] 2026-11-03 Fluids (`sunrise-compat/src/fluids.rs`, 5 tests): vanilla's fluids (`Fluids.WATER`, one object
     per name, also from registry lookups), NeoForge's `BaseFlowingFluid` built from its `Properties` (the
     suppliers of source, flowing fluid, block, bucket and type; tick rate, slope, resistance), `FluidState` (one
     object per fluid, level and falling flag; its calls reach the fluid's own method when the mod's class has
@@ -328,7 +328,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `Tried to register duplicate values for object null` (Potion and Tea fluids' `getSource()` was null), and
     kinetics still read 16 RPM. Gaps: fluid tags from data files, `FluidType` properties (density, viscosity),
     `FluidStack`, tanks and pipes; `create:lectern` display target fails to register (seen since 2026-11-02).
-  - [x] 2026-11-03 Creative tabs (`horizon-compat/src/creative.rs`): `CreativeModeTab.builder()...build()` keeps the
+  - [x] 2026-11-03 Creative tabs (`sunrise-compat/src/creative.rs`): `CreativeModeTab.builder()...build()` keeps the
     title, icon supplier, `displayItems` generator and `withTabsBefore/After`; the content hook runs each
     registered tab's generator into an `Output`, posts `BuildCreativeModeTabContentsEvent` for it, and declares
     the result as the content mod's `creative_tab` entries (search-only items left out). `Block.asItem()` finds
@@ -352,7 +352,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
       `WoodType`'s twelve constants now answer their names (test `wood_types_answer_their_names`).
     Still to do here: Create's connected glass textures (its own CT system), the cogwheel's item icon drawn
     small, one icon-less slot in the building-blocks tab.
-  - [x] 2026-11-03 The wrench (`Item.useOn`), harness `WRENCH=1`: the bundle wires Horizon's `use_item_on`
+  - [x] 2026-11-03 The wrench (`Item.useOn`), harness `WRENCH=1`: the bundle wires Sunrise's `use_item_on`
     hook (a right click with one of the mod's items, after the block let it through) to `glue::use_item_on`,
     which builds a `UseOnContext` (class `UseOnContext`, `getClickedPos` = the block clicked) and runs the
     item's own `useOn`; anything but `PASS` claims the click. On the way: `Player.mayBuild` (true),
@@ -366,27 +366,27 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - [x] 2026-11-03 Both seen in game (offscreen, `scratchpad/wrench.sh`): a creative motor drives five shafts along x;
     the wrench on the third shaft's north face stands it up (`axis=x` to `axis=y`), and `Speed` reads 16, 0, 0
     along the line (16, 16, 16 before): the network ends at the turned shaft. Create's ten wooden windows now
-    place as `create:oak_window` ... `create:warped_window`. horizon-ctl's `interact` aims at three points of
+    place as `create:oak_window` ... `create:warped_window`. sunrise-ctl's `interact` aims at three points of
     the face; on a thin shaft's top face all three rays hit its side first, so test a side face.
   - [x] 2026-11-03 A dropped mod with machines keeps its translated blocks and gets its data
-    (`horizon-port-pack install`): before, the carry-over (Create: "Partly", 542 blocks from vanilla templates,
+    (`sunrise-port-pack install`): before, the carry-over (Create: "Partly", 542 blocks from vanilla templates,
     101 left out) replaced the translated content mod. Now a mod with block entity types keeps the content
     mod its code declares (a template would turn Create's smart chute into a pressure plate), with the
-    carry-over's data merged in (`install::merge_data`: `data/<id>/` but `horizon/`, and additions to
+    carry-over's data merged in (`install::merge_data`: `data/<id>/` but `sunrise/`, and additions to
     vanilla's and `c` tags; the content mod's own files stay). Mods without machines keep the carry-over as
     before. In the pack flow such a mod gets a carry-over of its own for the data. Create now installs with
     1810 recipes, 640 loot tables, 181 tag files and 1150 advancements.
     NeoForge's convention tags (`c:`), which Minecraft lacks and NeoForge's jar ships, are built in:
-    `horizon-compat/src/neoforge_tags.txt` (NeoForge 1.21.1's generated `data/c/tags` for items, blocks and
+    `sunrise-compat/src/neoforge_tags.txt` (NeoForge 1.21.1's generated `data/c/tags` for items, blocks and
     fluids, 370 tags, optional `forge:` entries left out; LGPL-2.1 data, check before upstreaming),
-    `horizon_compat::convention`. The carry-over fills each `c:` item tag a recipe names (and those it names)
+    `sunrise_compat::convention`. The carry-over fills each `c:` item tag a recipe names (and those it names)
     into the mod's file for it. Create's andesite alloy names `#c:nuggets/iron`, which only NeoForge defines.
     Seen in game (`scratchpad/craft.sh`, survival): andesite and iron nuggets in the inventory's 2x2 grid make
     `create:andesite_alloy` (with the recipe-unlocked toast), and an andesite casing mined with an iron
     pickaxe drops itself through Create's loot table (by hand it drops nothing: it copies andesite's
     properties, as in Java).
   - [x] 2026-11-04 Recipes read by the mod's own codecs, natively (harness `RECIPES=<content mod>`): a
-    serializer's `codec()` is the mod's own DFU code, and `horizon-compat/src/codecs.rs` gives it native
+    serializer's `codec()` is the mod's own DFU code, and `sunrise-compat/src/codecs.rs` gives it native
     codec objects that read JSON as DFU does (fields strict, `orElse`, `either`, `dispatch` handing the
     whole object to a map codec, records built through the mod's own constructor lambdas, `DataResult`,
     `Either`, `Pair`), with Minecraft's and NeoForge's codecs (`Ingredient`, `ItemStack`, `FluidStack`,
@@ -439,14 +439,14 @@ Pass `--game-dir`: the game folder defaults to the working directory.
       now read. They match no fluid stack until fluid stacks carry components.
     Correction to the entry above: `isBlocked` was not the whole cause. Once it was answered, the press
     still found no recipe, because the recipe type was null.
-    Checked in game too (`scratchpad/press.sh`, survival, the content mod `horizon-port-pack install` made):
+    Checked in game too (`scratchpad/press.sh`, survival, the content mod `sunrise-port-pack install` made):
     the press turns at 16 rpm; a right click with an iron ingot puts it on the depot (`HeldItem` in the
     depot's data) and takes it from the hand; 130 ticks later the depot holds `create:iron_sheet` and the
     press reports `Finished: 1b, Running: 0b` after its 240-tick cycle; an empty-handed right click puts
     the sheet in the inventory. Not drawn yet: the item on the depot and the press head's stroke
     (Create's block entity renderers, client side). Seen in the log: `MatchException` in two blocks'
     `getShape` (a pattern switch on a value the runtime doesn't give), to look at.
-  - [x] 2026-11-04 Item data components, natively (`horizon-compat/src/components.rs`). A mod's
+  - [x] 2026-11-04 Item data components, natively (`sunrise-compat/src/components.rs`). A mod's
     component types (`DataComponentType.builder().persistent(codec).build()`, registered through NeoForge's
     `DeferredRegister.createDataComponents` or `registerComponentType`) and vanilla's `DataComponents`
     (one object per type). A stack's `has/get/getOrDefault/set/remove/update`, in vanilla's forms and in
@@ -456,7 +456,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     register with their codecs; before this they were null. Not yet: an item's default components
     (vanilla's prototype), and components in saved stacks or in stacks handed to the game (both need
     encoding through the type's codec).
-  - [x] 2026-11-04 NeoForge's capabilities, natively (`horizon-compat/src/capabilities.rs`). The
+  - [x] 2026-11-04 NeoForge's capabilities, natively (`sunrise-compat/src/capabilities.rs`). The
     constants (`Capabilities.ItemHandler/FluidHandler/EnergyStorage.BLOCK/ITEM/ENTITY`, a mod's own
     `BlockCapability.create`). `RegisterCapabilitiesEvent`, fired once the registries are full, with
     its `registerBlockEntity/registerBlock/registerItem/registerEntity`. The lookups
@@ -503,7 +503,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     crushing wheel and funnel take items this way). An item resting in the cell counts as on the
     block, since the game holds it on the general collision box where Create's item-only shape
     (a basin's raised floor) would put it on the block itself.
-    Also traced (with `HORIZON_COMPAT_TRACE`): the first update tags the server sends and the
+    Also traced (with `SUNRISE_COMPAT_TRACE`): the first update tags the server sends and the
     client loads for each block entity, with the items they hold.
   - [x] 2026-11-04 Fluid tanks, whole `Optional`, combined item handlers, the mod list (`tanks.rs`;
     tests `tanks::tests`). `FluidTank` natively as NeoForge writes it (`fluid`, `capacity`,
@@ -684,7 +684,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `staticRefs` pins it against the JVM). And `Vec3i.get(Axis)`. The harness host now loads the
     mod's block and fluid tags too.
   - [x] 2026-11-04 In game the belt's segments are drawn turned as in the harness (a trace of every
-    model draw's pose, `HORIZON_COMPAT_TRACE`, shows the same matrices), and its moving surface no
+    model draw's pose, `SUNRISE_COMPAT_TRACE`, shows the same matrices), and its moving surface no
     longer shows other sprites at the seams: the GUI atlas cut every non-square block or item texture
     without an `.mcmeta` to its top square as if it were an animation strip, so Create's 16x32
     `belt_scroll` was half there and the scroll read past it. Vanilla keeps such a texture whole
@@ -737,7 +737,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     shaft beside it `Speed: 8.0f` with `Source` the wheel; dry, 0. It drew nothing: its wheel is an
     OBJ model, retextured in code.
   - [x] 2026-11-04 Models with NeoForge's OBJ loader (`"loader": "neoforge:obj"`, 43 of Create's: the
-    water wheels, crushing wheels, blaze burner...) load: `horizon_assets::obj` reads the mesh and its
+    water wheels, crushing wheels, blaze burner...) load: `sunrise_assets::obj` reads the mesh and its
     `.mtl` libraries as NeoForge's `ObjLoader` does (libraries beside the mesh or by namespace,
     `mtl_override`, triangles repeating their last corner, `flip_v`, `emissive_ambient` light from
     `Ka`, tint indices, faces flat on a side culled there), the model resolves its texture slots
@@ -801,7 +801,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     linked controllers, train controls, railways and logistics there.
   - [x] 2026-11-04 A state's destroy time, push reaction and replaceability (`getDestroySpeed`,
     `getPistonPushReaction`, `canBeReplaced`): a vanilla block's from the game (`Host::block_facts`,
-    `native_state_facts` over horizon-world's `StateFacts`), a mod block's from its `Properties`
+    `native_state_facts` over sunrise-world's `StateFacts`), a mod block's from its `Properties`
     (`strength`, `pushReaction`, `replaceable`, or the block it copied); a mod block overriding
     NeoForge's `getPistonPushReaction(state)` answers itself. Create's `BlockMovementChecks` read
     all three before a block may move: every block answered "unbreakable" and nothing moved.
@@ -814,7 +814,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `SynchedEntityData` with ids per class as vanilla counts them, removal), `EntityType.Builder`
     and `EntityType.create`. A level's mod entities tick with it (`LevelTickEvent.Pre`, then each
     `tick()`), `getEntitiesOfClass` finds them, and a server sends each to the players in its
-    tracking range on channel `horizon_compat:entity` (spawn with NeoForge's
+    tracking range on channel `sunrise_compat:entity` (spawn with NeoForge's
     `IEntityWithComplexSpawn` data, moves batched, dirty synched data, gone; a message over 29 KB
     goes in parts). Unit tests; harness `BEARING`: the bearing's `ControlledContraptionEntity` is
     made, joins the level and turns 4.8° a tick.
@@ -892,7 +892,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `levelEvent` are no-ops for mods (no host hook yet): Create's sounds and particles are silent.
   - [x] 2026-11-04 In game, the slime cross (sticky blocks above) assembles and turns on the bearing
     (`scratchpad/bearinggif.sh` with `SCENE=slime`, 40 frames).
-  - [x] 2026-11-04 Mod sounds (`horizon-compat/src/sounds.rs`, the host's `play_sound` with a
+  - [x] 2026-11-04 Mod sounds (`sunrise-compat/src/sounds.rs`, the host's `play_sound` with a
     `host::Sound`). The `SoundEvent`s a mod makes (`createVariableRangeEvent`,
     `createFixedRangeEvent`, `getLocation`, `getRange`); vanilla's `SoundEvents` fields as the ids
     they register (a field's name isn't its id: `WOODEN_TRAPDOOR_OPEN` is
@@ -916,7 +916,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     their item and fluid positions; its iterator was a stand-in, so nothing was written); `Level`'s
     constructor for a mod's own level (Create's `ContraptionWorld` keeps its side) and
     `dimensionTypeRegistration`. The bearing's click leaves nothing unmapped now.
-  - [x] 2026-11-04 Mod particles (`horizon-compat/src/particles.rs`, the host's `particles` with a
+  - [x] 2026-11-04 Mod particles (`sunrise-compat/src/particles.rs`, the host's `particles` with a
     `host::Particles`). Vanilla's `ParticleTypes` fields (the name lowercased is the id but for
     the trial spawner's two, checked against the 1.21.1 jar's 109 fields), `BlockParticleOption`,
     `ItemParticleOption`, `DustParticleOptions` (and `REDSTONE`), a mod's own types by the id they
@@ -945,7 +945,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `native_block_entity_data`, as vanilla's `handleBlockEntityData`), in view or not; drawing
     loads only what no packet did. Measured after: the window makes 15 `item` particles as the
     press comes down (`status.particles`), as the harness said.
-  - [x] 2026-11-04 Food (`horizon-compat/src/food.rs`, tests `food::tests`). `FoodProperties.Builder`
+  - [x] 2026-11-04 Food (`sunrise-compat/src/food.rs`, tests `food::tests`). `FoodProperties.Builder`
     (`nutrition`, `saturationModifier`, `alwaysEdible`, `fast`, `effect` with an instance or
     NeoForge's supplier, `usingConvertsTo`, `build` as vanilla's: saturation is nutrition ×
     modifier × 2 in floats), `Item.Properties.food`, `MobEffectInstance` (its constructors,
@@ -980,7 +980,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     clipboard take it with nothing unmapped; goggles want `Item.swapWithEquipmentSlot`, the
     sandpaper `getPlayerPOVHitResult`, the potato cannon and worldshaper `startUsingItem` (use
     over time). In-game check pending.
-  - [x] 2026-11-04 Items used over time (`horizon-compat/src/item_use.rs`, tests `item_use::tests`).
+  - [x] 2026-11-04 Items used over time (`sunrise-compat/src/item_use.rs`, tests `item_use::tests`).
     1.21.1's way: the item's `use` calls `startUsingItem`, the use counts `getUseDuration` down
     with `onUseTick` each tick, and ends in `finishUsingItem` or, let go, `releaseUsing`. The game
     counts every use itself (`game/item_use.rs`); the bundle now answers its hooks with the mod's
@@ -1017,7 +1017,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     bottle in the hand, food up and haste on; one of two drunk leaves one tea in the hand and the
     bottle in the inventory (`clear` finds 1); the worldshaper says "Shift-Right-Click to Select a
     Shape" in red over the hotbar. No panic, nothing uncaught.
-  - [x] 2026-11-04 Item data on the game's stacks (`horizon-compat/src/hand.rs`, `components.rs`;
+  - [x] 2026-11-04 Item data on the game's stacks (`sunrise-compat/src/hand.rs`, `components.rs`;
     tests `hand::tests`, `components::tests`). A mod's persistent component types (built with a
     codec) are registered with the game as native components (`native_component_types`, answered
     by the probe runtime: `components::persistent_types`, names a resource location allows, never
@@ -1045,7 +1045,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `create:belt_first_shaft` = `[I; 98, 184, -23]` on the game's stack (`data get entity @s
     Inventory`); the second click stopped the server thread (the runtime entered twice, see
     "Interaction events" below).
-  - [x] 2026-11-04 Both hands, and wear by the game's rules (`horizon-compat/src/hand.rs`,
+  - [x] 2026-11-04 Both hands, and wear by the game's rules (`sunrise-compat/src/hand.rs`,
     `components.rs`; tests `hand::tests`). A hook's player holds one stack object per hand: the
     off hand too now (`getOffhandItem`, `getItemInHand(OFF_HAND)`, `setItemInHand` by its hand),
     each loaded from the game the first time the mod reaches it, and each flushed when the hook
@@ -1092,7 +1092,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `COMPONENTS`, `HOLD`, `USE`, and the `regress.sh` set print as before (object ids and hash
     order aside; FAN, PRESS and MIX reach one unmapped call fewer: `hasCraftingRemainingItem`).
   - [x] 2026-11-04 Interaction events, and hooks that don't enter the runtime twice
-    (`horizon-compat/src/events.rs`, tests `events::tests`). A right click on any block posts
+    (`sunrise-compat/src/events.rs`, tests `events::tests`). A right click on any block posts
     NeoForge's `PlayerInteractEvent.RightClickBlock` to the mod's listeners before the block's own
     use and the item's (as `CommonHooks.onRightClickBlock` in `ServerPlayerGameMode.useItemOn`), and
     a right click with any item posts `RightClickItem` before its `use`. Listeners of the classes
@@ -1147,8 +1147,8 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - [x] 2026-11-04 Mods' HUD layers (`gui.rs`, new). `RegisterGuiLayersEvent` is posted with the
     client's setup and keeps NeoForge's ordered list: vanilla's 25 layers (`VanillaGuiLayers.*` are
     their ids), `registerAbove/Below/AboveAll/BelowAll`, `replaceLayer` (`wrapLayer` is traced and
-    drawn unwrapped). Each mod layer is drawn at the Horizon hook matching its place in that list
-    (`native_gui_layer_pre`/`_post`, API gui_layers; layers Horizon draws in one pass, such as the
+    drawn unwrapped). Each mod layer is drawn at the Sunrise hook matching its place in that list
+    (`native_gui_layer_pre`/`_post`, API gui_layers; layers Sunrise draws in one pass, such as the
     health, armour, food and air rows, share one hook), by its own `render(GuiGraphics,
     DeltaTracker)`. `GuiGraphics` draws through new `Host` methods (`gui_fill`, `gui_blit`,
     `gui_text` with styled runs, `gui_item`, `gui_size`, `gui_char_width`, `translate`): the pose
@@ -1179,7 +1179,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     doesn't know as `Equipable` yet), so the game puts them on by use and in the head slot. Their
     `Item.use` (`swapWithEquipmentSlot`, unmapped) answers nothing, which leaves the click to the
     game's own use of an equippable item.
-  - [x] 2026-11-04 Mods' own screens (`crates/horizon-compat/src/screens.rs`): `Minecraft.setScreen`
+  - [x] 2026-11-04 Mods' own screens (`crates/sunrise-compat/src/screens.rs`): `Minecraft.setScreen`
     with a mod's `Screen` opens it on the game (`Host::open_screen`, the game's `native_mod_screen_open`),
     freeing the pointer before the screen's `init` as vanilla does, so a screen that moves the pointer
     there (`GLFW.glfwSetCursorPos`) moves a free one. The screen ticks with the client; it draws in the
@@ -1207,24 +1207,24 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     (15 bytes) at the next tick; the server takes it and the motor and the shaft turn at 60 rpm.
     Bundle: one client host for every client hook (`GameRef`: mutable for the tick, payloads and the
     use key; shared for the screen hooks), new helpers for `screen_render_post`, the 7 screen input
-    hooks and `interaction_key`; Horizon natives `native_mapping_binding`, `native_key_held`,
+    hooks and `interaction_key`; Sunrise natives `native_mapping_binding`, `native_key_held`,
     `native_gui_size`, `native_set_cursor`, `native_local_player` (fragment `mod_screen_input`).
     - [x] 2026-11-04 In game (offscreen, a 960 x 540 window: GUI 480 x 270 at the automatic scale 4, the
       harness's layout): holding right-click on a creative motor's value box opens Create's
       `ValueSettingsScreen` with the pointer on 16; a drag of 48 GUI pixels and the release set the
       motor's `ScrollValue` to 60, as in the harness. On the way: bundles now carry the dispatcher's
-      helpers from `horizon-compat`'s root (`parts`, the miss counters), which their engine lacked.
+      helpers from `sunrise-compat`'s root (`parts`, the miss counters), which their engine lacked.
     - Not yet: a mod's own looping, ticking sound instances (Create's `SoundScape` machine hum),
       `AbstractWidget`/`Button`/`EditBox` natives, container screens, `ScreenEvent`s, mods' own key
       mappings and `consumeClick`.
   - [x] 2026-11-04 The runtime's costs, measured (harness `NET=1 NET_TICKS=20000`, Create's client tick
     at the harness's opt-level 1). Once the client tick ran Create's and Ponder's handlers for real it
-    took 991 µs; `HORIZON_COMPAT_PROFILE=1` (new) times each listener of each event
+    took 991 µs; `SUNRISE_COMPAT_PROFILE=1` (new) times each listener of each event
     (`neo::profile()`, printed by the harness) and showed `ClientEvents.onTickPost` and Ponder's
     `onTickPre`, and macOS `sample` where inside them: SipHash, a block's item found by walking every
     registered item (`asItem`, which Create's placement helpers ask each tick), and the API key split
     again by each of the ~30 modules a call is offered to (a third of the tick in `memchr`). Now: the
-    runtime's maps hash with FxHash (`horizon_compat_core::FxHasher`, inline: no new dependency;
+    runtime's maps hash with FxHash (`sunrise_compat_core::FxHasher`, inline: no new dependency;
     `Data::Map`, a Java map's iteration order, keeps std's), a block's item comes from an index made
     once per registry size (`creative::block_item`), a call's key is split once (`crate::parts`),
     a call that missed is told by a miss counter instead of two lookups of the key, and an event goes
@@ -1235,7 +1235,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     answer from the key alone (`claims(owner, name, desc)` beside its `call`: every arm, guards aside; a
     module that answers by the receiver's class lists the method names it answers that way), and a key
     is offered only to the modules that claim it, worked out once per key (`api::claimed`).
-    `HORIZON_COMPAT_CHECK_DISPATCH=1` (always on in the unit tests) offers every call to every module and
+    `SUNRISE_COMPAT_CHECK_DISPATCH=1` (always on in the unit tests) offers every call to every module and
     says when one answers a key it doesn't claim: none in the harness's checks (belt, fan, press, mixer,
     drop, wheel, crank, recipes, network, value settings) or in 20 000 client ticks. 991 → 514 (hash,
     index) → 320 (split once) → 302 (listener index) → 174 µs a tick (298 with the check on).
@@ -1251,7 +1251,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - [x] 2026-11-04 Container menus and their screens, natively (`menus.rs`, `container_screens.rs`,
     `widgets.rs`). Server: `Player.openMenu` (vanilla's, NeoForge's with extra data or a `BlockPos`) closes
     the old menu, makes the provider's (`createMenu`), sends OPEN (type, id, title JSON, extra data) and
-    then the contents over `horizon_compat:menu`, and keeps them in step as vanilla's synchronizer does
+    then the contents over `sunrise_compat:menu`, and keeps them in step as vanilla's synchronizer does
     (`broadcastChanges`: listeners, then what the client doesn't have, one UPDATE message for all of it,
     split above 24 000 bytes; data slots as shorts). Clicks are vanilla's `doClick`, ported whole:
     pickup and place, right-click halves, shift with the mod's `quickMoveStack` and `moveItemStackTo`,
@@ -1320,7 +1320,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     host can paste) and `native_set_clipboard` (fragment `native_clipboard.json`), the client host
     answers both, `Minecraft.keyboardHandler` (`KeyboardHandler.getClipboard`/`setClipboard`), and a
     write from a screen's input waits for the next client tick (defer kind 5).
-  - [x] 2026-11-04 Text fields: `EditBox` natively (`horizon-compat/src/edit_box.rs`), with 1.21.1's
+  - [x] 2026-11-04 Text fields: `EditBox` natively (`sunrise-compat/src/edit_box.rs`), with 1.21.1's
     API and behaviour, for vanilla fields and mods' subclasses (Create's `HintableTextFieldWidget`,
     station and schedule names, `AddressEditBox`): the value with cursor and selection in UTF-16
     units, the filter, the responder (told of every change and cursor move, twice for `setValue`, as
@@ -1338,7 +1338,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - [x] 2026-11-04 Addons with the mod they build on: a mod group is one engine. Create: New Age
     extends Create's classes (`GeneratorCoilBlockEntity extends KineticBlockEntity`) and registers
     through Create's `CreateRegistrate`, so it must share Create's runtime, as both share one JVM.
-    The installer (`horizon-port-pack/src/install.rs`, `groups`) puts each jar with the jars that
+    The installer (`sunrise-port-pack/src/install.rs`, `groups`) puts each jar with the jars that
     require it (manifests' required dependencies within the pack; a library a jar carries in
     jar-in-jar is its own), in loading order, and translates each group once
     (`bundle::write_group`, CLI `bundle <jar> <out> --with <addon jar>...`): the classes of all of
@@ -1357,7 +1357,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     and gets `accept(ItemLike)` from the interface; a missed call now retries on the interfaces
     the receiver's classes implement (`retry_classes`), and a mod's own `Output` takes the default
     methods (a stack and the default visibility to its own `accept(stack, visibility)`). The world
-    around a block, for any mod (`horizon-compat/src/level_env.rs`, Host `light`, `day_time`,
+    around a block, for any mod (`sunrise-compat/src/level_env.rs`, Host `light`, `day_time`,
     `weather`, `world_height`, `neighbor_signal`, `schedule_block_tick`, from the game's natives
     `native_light`, `native_weather`, `native_day_time`, `native_world_height`,
     `native_neighbor_signal`, and new ones for level hooks and for code outside them, fragment
@@ -1401,7 +1401,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `@At(INVOKE, target)`, an added method).
   - [x] 2026-11-04 Loading the pack's own mods (`scratchpad/lt`: `one.sh <jar> <name>` bundles a
     jar on the runtime core, builds a load harness against its engine (debug, no debug info: a
-    1M-line engine builds in ~70 s) and runs the mod's loading with `HORIZON_COMPAT_TRACE=1`:
+    1M-line engine builds in ~70 s) and runs the mod's loading with `SUNRISE_COMPAT_TRACE=1`:
     registrations, `@Mod` constructors, common and client setup; `round.sh <list>`, `summary.py`
     tabulates). 28 jars picked by size and kind: FarmersDelight, Storage Drawers, Refined Storage,
     Mekanism, SecurityCraft, JEI, Jade, FramedBlocks, Macaw's, Curios, GeckoLib, Lootr, Comforts,
@@ -1426,7 +1426,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
       `Joiner`, `ObjectArrays.concat` (SpectreLib's configs).
     Left: FramedBlocks' state cache ("Invalid shape"), Mekanism's own registry objects and its saved
     data asking for the server, SecurityCraft's tab (an empty optional). Groundwork for weaving
-    mixins into translated classes: Mixin's callback objects (`horizon-compat/src/mixin.rs`), the
+    mixins into translated classes: Mixin's callback objects (`sunrise-compat/src/mixin.rs`), the
     weaving plan (`weave.rs`, used by the codegen since the next entry). Tests:
     `neo::tests::a_mod_gets_its_own_fml_container_with_its_version`,
     `mixin_census_tests::mod_metadata_is_read_as_fml_reads_it`,
@@ -1447,7 +1447,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     as an `Operation` (a generated lambda) they may call. The plan checks that an `@At(INVOKE)` names
     a call the method makes (its owner as the call instruction writes it, as Mixin compares), so a
     wildcard (`method = "*"`, Sable's basin mixin) goes only where the call is.
-    `weaves <mod jar> <addon jar>...` prints the plan (`HORIZON_WEAVE_DEBUG=1`: each handler left
+    `weaves <mod jar> <addon jar>...` prints the plan (`SUNRISE_WEAVE_DEBUG=1`: each handler left
     and why). Over the pack's 20 largest Create addons (`scratchpad/weaves.sh`): 820 handlers
     woven, 178 left (82.2%; 645 before the two wrappers). Left: 88 `@Inject`s capturing locals,
     37 `@At(FIELD)`, 17 `@ModifyVariable`, 10 methods not found (Railways' common mixins written for
@@ -1512,7 +1512,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `@WrapMethod`s with a `@Share` (Create Big Cannons), 2 `shift = BY` (counts ASM's label, line
     and frame nodes, which the translator does not have), 1 `@Redirect` of a `new` (Sable), 1
     `@Local` by a name the local variable table doesn't have there. Mixins into the game's own
-    classes (not translated) are still the hooks' (`horizon-compat`'s). Config plugins of the kind
+    classes (not translated) are still the hooks' (`sunrise-compat`'s). Config plugins of the kind
     Create's addons share are run as they decide (`plugin_turns_off`): a mixin annotated with mods
     (strings, or an enum's constants: the string each is made with, else its lowercased name) and
     `applyIfPresent` applies when any of those mods is among the jars translated together exactly
@@ -1589,7 +1589,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     constructors cache their face shapes from `defaultBlockState()` meanwhile: a state is its
     block's name and properties here, and the name was empty, so `state.getBlock()` gave a stand-in
     (`registered "" block 1`) and the copycat's own methods weren't there (1 542 misses each). A mod
-    block not registered yet now has a name of its own (`horizon_unregistered:block_<n>`), and
+    block not registered yet now has a name of its own (`sunrise_unregistered:block_<n>`), and
     registering it renames the states made under that name in place: the same objects, so what
     kept them sees the registered name, and the game asking by name gets them. Also mapped, by
     count at load: `ObfuscationReflectionHelper` field access (1 578: Registrate clears each
@@ -1804,14 +1804,14 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     unmapped calls 43,758 → 5,740. FramedBlocks 38,202 → 61 (mixins into the game's classes).
     Mekanism's `capabilities`/`tickers` (154 each), `getName` (87), `getItemHolder`,
     `addAttachedContainerCapabilities` and `getEntries` are gone (its own holders). It now gets
-    further into its blocks: 846 → 994 calls. A run with `HORIZON_COMPAT_BACKTRACE` named the new
+    further into its blocks: 846 → 994 calls. A run with `SUNRISE_COMPAT_BACKTRACE` named the new
     ones: `BlockStateHelper.getDefaultState` asks `state.getBlockHolder().value()` (170 each), and
     `applyLightLevelAdjustments` reads the properties' `lightEmission` field (an access
     transformer opens it), which no one wrote (182 `applyAsInt` on null). `BlockBase.getShape`
     calls `super.getShape` (46). SecurityCraft 100 → 91, elevatorid 32 → 16 (the simple
     registrations).
   - [x] 2026-11-05 A game class's fields read by a mod itself (`codegen::game_field_read`,
-    `horizon_compat_core::api::game_field`). Reading a field that a game class declares (no
+    `sunrise_compat_core::api::game_field`). Reading a field that a game class declares (no
     translated class on the way up does) looks first for what was written under its name, then
     for the state the runtime keeps for it (`$name`, as a mixin's accessor reads it), then for the
     runtime's answer to `Owner.$name.()T`. Such a read went to nothing before, and nothing counted
@@ -1884,7 +1884,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - [x] 2026-11-05 Stream codecs of the game's that aren't modelled (`DyeColor.STREAM_CODEC`,
     `CustomData.STREAM_CODEC`, `ItemEnchantments.STREAM_CODEC`...): the class's codec over the wire
     (`OPTIONAL_STREAM_CODEC` takes `OPTIONAL_CODEC`, else `CODEC`), as
-    `ByteBufCodecs.fromCodecWithRegistries` sends it. Both ends of Horizon run the same runtime,
+    `ByteBufCodecs.fromCodecWithRegistries` sends it. Both ends of Sunrise run the same runtime,
     so they read it alike; it is not vanilla's byte layout, which only a vanilla peer would need
     (and it can't run the mod anyway). A class with no modelled codec either stays a miss under
     the stream codec's name. `ByteBufCodecs.VECTOR3F` and `QUATERNIONF` write their floats.
@@ -1944,8 +1944,8 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     entry points, and `api::game_field` (round 8's game field reads) called the core crate's. It
     reads the field itself now, and `bundle::tests::bundles_carry_every_runtime_source_file` checks
     that no carried source names the core crate outside its tests.
-  - [x] 2026-11-05 Item model overrides (1.21.1), step 1 of 3: horizon-assets reads a translated
-    mod's `overrides` as `horizon:overrides`, Horizon's own item model type: the last override whose
+  - [x] 2026-11-05 Item model overrides (1.21.1), step 1 of 3: sunrise-assets reads a translated
+    mod's `overrides` as `sunrise:overrides`, Sunrise's own item model type: the last override whose
     predicates all hold, each property asked once, one nothing answers -inf
     (`ItemOverrides.resolve`). Vanilla's generic properties come from the stack and its holder
     (`damage` and `damaged` on a stack that can break, `lefthanded`, `cooldown`,
@@ -1962,7 +1962,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     don't answer; the glue gives the function the client's level and the local player when they
     hold the stack, and the stack they use is their hand's own object, so a bow's
     `entity.getUseItem() == stack` holds (its use ticks and hand set on the player). The
-    translator writes `horizon:overrides` for each item model with `overrides` of its own (bare
+    translator writes `sunrise:overrides` for each item model with `overrides` of its own (bare
     model locations are vanilla's); the rest keep the plain definition. Create has five: the
     clipboard (`create:clipboard_type`, the ordinal of its content's type) and its armour
     (`trim_type`). Tests `glue::tests::item_properties_the_mods_register_answer_for_the_stack_in_use`
@@ -1975,14 +1975,14 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     seconds, so swap rose 15 GB above its base and fell back (peak footprint ~44 GB); the
     watchdog now reads `SWAP_LIMIT` and `FREE_MIN`, and the build ran with 6 jobs.
   - [x] 2026-11-05 The engine split into crates (`split.rs`). One crate can't hold more addons:
-    rustc's footprint grows with it (~44 GB for 177 MB). horizon-mixins now lets a mod's bundle
+    rustc's footprint grows with it (~44 GB for 177 MB). sunrise-mixins now lets a mod's bundle
     crates depend on each other, `<package> = { path = "../<crate id>" }` (the stage puts each at
     `native-crates/<mod>/<crate id>`; the plan checks the id names another of the mod's crates, the
     name is its package's, and there is no cycle; scratchpad clone, branch `sibling-crates`,
     a053a55, test `a_bundle_crate_depends_on_another_crate_of_its_mod`). A bundle
     (`bundle::write_group`, as the port pack and the game's builds write it) is now `runtime/`
-    (horizon-compat's sources as a crate), `code-<mod>-<n>/` (each mod's classes, a mod at a time,
-    in crates of about 8 MB; `HORIZON_TRANSLATOR_CRATE_MB`; classes no member jar holds go to
+    (sunrise-compat's sources as a crate), `code-<mod>-<n>/` (each mod's classes, a mod at a time,
+    in crates of about 8 MB; `SUNRISE_TRANSLATOR_CRATE_MB`; classes no member jar holds go to
     `code-lib-*`) and `engine/` (the tables, dispatchers, `init` and what the hooks call, over them
     all). A code crate calls a function of another crate, a dispatcher, `vcall_miss` or
     `java_string` through a shim of its own (`links.rs`): the engine's `init` links each crate by
@@ -1997,9 +1997,9 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `setblock`, often sees air: the client hasn't heard yet), the other 6 Dragons Plus's dye
     fluids, for compat mods the pack lacks. Test
     `split::tests::calls_between_crates_go_through_links_and_calls_within_stay_direct`. The
-    launcher builds with horizon-mixins at `MIXINS_REV` from horizon-rust/horizon-mixins, so a
+    launcher builds with sunrise-mixins at `MIXINS_REV` from horizon-rust/horizon-mixins, so a
     split bundle needs the sibling change upstream and the pin moved.
-  - [x] 2026-11-05 Enchantments (`horizon-compat/src/enchantments.rs`). Create Enchantable
+  - [x] 2026-11-05 Enchantments (`sunrise-compat/src/enchantments.rs`). Create Enchantable
     Machinery's machines read `ItemEnchantments.EMPTY` in their block entities' constructors, and it
     was null: 32,490 `NullPointerException`s (`EMPTY must not be null`) in one load round, and none
     of its machines got a block entity. `ItemEnchantments` is native now: one object per content
@@ -2076,7 +2076,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     (Create's two). The files come from the host: `native_resource(path)`,
     `native_resource_paths(prefix)` and `native_resource_namespaces(root)` (fragment
     `native_resources`) read the game's resource root as it loaded it (packs, the mods' content and
-    vanilla layered); without a host, from the folders in `HORIZON_COMPAT_RESOURCES`. `Resource`
+    vanilla layered); without a host, from the folders in `SUNRISE_COMPAT_RESOURCES`. `Resource`
     and `BlockFaceUV` left the data-class table (modelled here now; only those two lines, since the
     tool would also drop `GlobalPos.of`'s factory, which `codecs.rs` names). Tests
     `resources::tests::{a_mod_reads_the_games_resources_through_the_manager,
@@ -2126,14 +2126,14 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     (`SERVER_DATA_LOAD`, as `updateRegistryTags` does; `getUpdateCause`, `shouldUpdateStaticData`,
     `UpdateCause`'s constants, `values`, `ordinal` for a switch), and after `/reload`
     `OnDatapackSyncEvent` to every player. `ReloadableServerResources.getRegistryLookup` answers.
-    Also: with `HORIZON_COMPAT_TRACE` a mod's `info`/`warn`/`error` log lines print, `{}` filled as
+    Also: with `SUNRISE_COMPAT_TRACE` a mod's `info`/`warn`/`error` log lines print, `{}` filled as
     SLF4J and Log4j fill them (`jlang::mod_log`): what a mod reports (Create's `Loaded N train hat
     configurations.`) shows in the game's log. Test
     `resources::tests::data_listeners_gather_anew_on_each_server_load` (two loads run the listener
     twice, not three times, and it reads `data/`, not `assets/`).
     In game (the build before this step, `cemgame.sh`): the client's reload listeners run at the
     first client hook; Create's raise nothing, Flywheel's shader compiler throws
-    `"flywheel:internal/components_header.frag" was not found` (its GL backend, which Horizon's
+    `"flywheel:internal/components_header.frag" was not found` (its GL backend, which Sunrise's
     renderer replaces; reported, the next listener goes on). CEM's machines read back as before.
   - [x] 2026-11-05 A server player's own events (49 of 367 jars listen for `PlayerLoggedInEvent`, 28
     for `PlayerLoggedOutEvent`, 14 for `PlayerRespawnEvent`, 15 for `Clone`, 15 for
@@ -2150,7 +2150,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `events::tests::a_players_join_respawn_and_leave_reach_listeners_in_a_servers_order`; 239
     compat tests pass.
   - [x] 2026-11-05 `java.util.regex`, a player's identity, `ChunkPos`, and the gaps the last game run
-    listed. `jregex` (new module, on the `regex` crate Horizon's OptiFine reader already locks):
+    listed. `jregex` (new module, on the `regex` crate Sunrise's OptiFine reader already locks):
     `Pattern` (`compile` with `CASE_INSENSITIVE`, `COMMENTS`, `MULTILINE`, `LITERAL`, `DOTALL`,
     `matcher`, `matches`, `split` with Java's own rules for limits and leading empty strings,
     `splitAsStream`, `quote`, `flags`, `pattern`), `Matcher` (`matches`, `lookingAt`, `find` and
@@ -2195,7 +2195,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `getJavaLocale`), `hasSingleplayerServer` (false: the client's runtime holds no server object,
     so a mod syncs over the network as to a remote server), the accessors `Minecraft.screen` and
     `particleEngine` (its `providers` map), `ChunkRenderTypeSet.of`/`none`/`all` holding their
-    types, `GL.getCapabilities` (nothing reads as supported: Horizon doesn't draw with GL),
+    types, `GL.getCapabilities` (nothing reads as supported: Sunrise doesn't draw with GL),
     `PanoramaRenderer` (Create's and catnip's menus: kept, drawn by nothing), a library interface's
     default `forEach` on a mod's own iterable (electroenergetics' `LongIterable`: its `iterator()`
     walked with its own `hasNext`/`nextLong`), `CriterionTrigger.createCriterion`, and inert
@@ -2284,7 +2284,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     indicator areas are elements of JSON models in its own jar
     (`DrawerModelGeometry.populateGeometryData` reads `models/block/geometry/*.json` through
     `BlockModel.fromStream`), and a load test has resources only from the folders
-    `HORIZON_COMPAT_RESOURCES` names, so the read throws and the mod indexes a null model; in game
+    `SUNRISE_COMPAT_RESOURCES` names, so the read throws and the mod indexes a null model; in game
     the host gives them. The next round passes each jar's own files. Fixes from round 12 and the
     game run: `StateHolder.getProperties()` (a mod block's own property objects, else vanilla's
     `BlockStateProperties` constants by name, so a mod copying a vanilla state's values onto its
@@ -2300,7 +2300,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `render::tests::a_mods_own_render_type_is_one_by_its_name`, and the rail filter now through
     `RailShape.isAscending` itself; 259 compat tests pass.
   - [x] 2026-11-05 Load round 13 (snapshot `6efc2d1`), each load test now given the jar's own
-    `assets/` and `data/` (and its addons') and then vanilla 1.21.1's as `HORIZON_COMPAT_RESOURCES`,
+    `assets/` and `data/` (and its addons') and then vanilla 1.21.1's as `SUNRISE_COMPAT_RESOURCES`,
     as the game's resource root gives them: 28 load, exit 0, and no uncaught exception in any of
     them (3 in round 12). FramedBlocks gets through its common setup now that its rail slopes are
     whole: 238 blocks and 213 items registered (114 and 100). StorageDrawers reads its drawers'
@@ -2348,7 +2348,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     tests pass. In game (the build of the step before, 70b9ca6, `cemgame.sh`): 14 kinds of unmapped
     calls, from 28; door, ladder and lever shapes, `BlockState.getProperties`, the local player's eye
     position and look angle and Flywheel's GL capability reads no longer show. Left: Flywheel's
-    shader compiler (its GL backend, which Horizon's renderer replaces) and 3 `Object.get` on null.
+    shader compiler (its GL backend, which Sunrise's renderer replaces) and 3 `Object.get` on null.
   - [x] 2026-11-05 Tag constants of every tag class, vanilla entity types, and collection
     operations on stream codecs. `tools/vanilla_tag_keys.py` reads 1.21.1's tag classes from
     NeoForge's merged jar with `javap -c` (each constant's factory, its registry and namespace) into
@@ -2490,18 +2490,18 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `Biome.LIST_CODEC`, `OreConfiguration$TargetBlockState.CODEC`; `MinMaxBounds$Doubles.CODEC`,
     `IntProvider.CODEC`, `ICondition.CODEC`), NeoForge's client model builders, and calls into other
     mods' APIs (AE2's, FramedBlocks').
-  - [x] 2026-11-05 Mods' worldgen code in Horizon's generator, stage 1: placement modifiers. The
+  - [x] 2026-11-05 Mods' worldgen code in Sunrise's generator, stage 1: placement modifiers. The
     generator refused a whole placed feature whose chain names a mod's modifier type, so the feature
     never generated: Create's zinc ore and striated ores (`create:config_filter`), Mekanism's ores
     (`DisableableFeaturePlacement`), Farmer's Delight's wild crops (`BiomeTagFilter`). Now:
-    - `horizon-world` `worldgen/foreign.rs` (new): a translated mod registers a `Handler`; the
+    - `sunrise-world` `worldgen/foreign.rs` (new): a translated mod registers a `Handler`; the
       placement decoder asks the handlers for a type vanilla doesn't have
       (`PlacementModifier::Foreign`), and the chain runs what it returns on the region and the
       feature's own random stream, so the mod's code draws in vanilla's order. The mod's code sees
       the world through `World`: blocks as text, block tags, heightmaps by vanilla's name, the
       height range, the seed, sea level, the biome at a position and the biome tags (the
       generator's, vanilla's and the packs').
-    - `horizon-compat` `worldgen.rs` (new): reads a modifier with the codec its type was registered
+    - `sunrise-compat` `worldgen.rs` (new): reads a modifier with the codec its type was registered
       with (`PlacementModifierType.codec()`), and answers `getPositions` as vanilla does around the
       mod's `shouldPlace` (`PlacementFilter`) or `count` (`RepeatingPlacement`). It also answers
       `PlacementContext` (`getLevel`, `getHeight`, `getMinBuildHeight`, `getBlockState`), the
@@ -2526,7 +2526,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     its feature, not its modifier. Mods' worldgen files (NeoForge 1.21.1's shape, which is 26.2's:
     `config` wrapped) went into the game's feature catalog unchanged, and 26.3's catalog reads
     features with `config` unwrapped (`invalid world generation field: targets`). Fixes:
-    - `horizon-port-pack`'s install writes a mod's configured and placed features in 26.3's form,
+    - `sunrise-port-pack`'s install writes a mod's configured and placed features in 26.3's form,
       through the upgrade 26.2 data packs get (`upgrade::feature_file`).
     - The game logs each placed feature it skips and why. Before, it logged only a count.
     - The runtime's `BlockState.CODEC` also reads 26.3's state shapes (`{id, properties}`, or the id
@@ -2534,7 +2534,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     Fresh world, the four chunks around spawn, y -63 to 70: 81 `create:zinc_ore` and 196
     `create:deepslate_zinc_ore` (0 before); `find-block` sees 786 within 48 blocks. Still skipped:
     `create:striated_ores_overworld` (`create:layered_ore`, a mod's feature type: stage 2).
-    Stage 2 so far: `horizon-world` decodes a feature type a mod registered through its handler
+    Stage 2 so far: `sunrise-world` decodes a feature type a mod registered through its handler
     (`FeatureDefinition::Foreign`) and places it with the mod's code. That code writes states named
     as text through `setBlock` or the chunk section (`World::set_block`, `set_section_block`), reads
     block tags by name, and asks `ensureCanWrite`. Tests
@@ -2544,7 +2544,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - [x] 2026-11-05 Stage 2, runtime side: a mod's own feature type runs on the worldgen runtime.
     Create's striated ores (`create:layered_ore`, `LayeredOreFeature`) place their layers in the
     harness, from Create's real bytecode.
-    - `horizon-compat` `worldgen.rs`: `feature(kind, json)` reads a configured feature with the
+    - `sunrise-compat` `worldgen.rs`: `feature(kind, json)` reads a configured feature with the
       codec its type was made with (`Feature(Codec)`), from 1.21.1's shape (`config`) or 26.3's
       (fields inline). `place(configured, origin)` runs the mod's `place(FeaturePlaceContext)` on
       the host's region and random stream, after `ensureCanWrite(origin)` as vanilla's
@@ -2600,7 +2600,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - [x] 2026-11-05 Stage 3: mods' own biome modifier types (Farmer's Delight's
     `farmersdelight:add_features_by_filter`, which puts its wild crops in vanilla's biomes), and a
     mod's feature placing vanilla placed features (FD's `WildCropFeature` places inline ones).
-    - Runtime (`horizon-compat/src/worldgen.rs`): `biome_modifier` reads a modifier file with the
+    - Runtime (`sunrise-compat/src/worldgen.rs`): `biome_modifier` reads a modifier file with the
       codec the mod registered in `NeoForgeRegistries.BIOME_MODIFIER_SERIALIZERS`. `modify_biome`
       runs the mod's `BiomeModifier.modify(biome, phase, builder)`. The biome is a
       `Holder$Reference`; its `Biome` answers `getBaseTemperature` and `hasPrecipitation` from the
@@ -2611,11 +2611,11 @@ Pass `--game-dir`: the game folder defaults to the working directory.
       decode to sets the host resolves (`Host::holder_set`). They answer `contains`, `size`, `get`,
       `stream`, `iterator`, `forEach`, `getRandomElement` and `unwrapKey`. Also `PlacedFeature.CODEC`,
       `DIRECT_CODEC`, and `PlacedFeature.place` (`Host::place_feature`).
-    - Generator (`horizon-world`): a mod feature's `PlacedFeature.place` places a vanilla or inline
+    - Generator (`sunrise-world`): a mod feature's `PlacedFeature.place` places a vanilla or inline
       placed feature through the generator (`PlacementContext::place_feature_json`). It draws from
       the mod feature's own random stream (`CellRandom`), as in vanilla. Placed features made from
       text are cached (`placed_json`).
-    - Content root (`horizon-client/src/mod_content_biomes.rs`): a modifier file whose type a
+    - Content root (`sunrise-client/src/mod_content_biomes.rs`): a modifier file whose type a
       translated mod registers is read by that mod's codec and run by its code. Biome by biome, the
       phases run in NeoForge's order (before everything, add, remove, modify, after everything),
       with NeoForge's own `add_features`/`remove_features` types in the same pass. A tag the root
@@ -2673,7 +2673,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     mods in load order (a replace that drops another mod's entries warns). The installer carries them as
     shared tags (`carry::shared_tag`), leaves a namespace the jar only has tags in out of the claim
     candidates, and keeps `replace` in another mod's tag (only the mod's own tags lose it).
-    Tests: `content_only_mod_round_trips`, `refuses_content_outside_its_fence` (31 horizon-mods tests
+    Tests: `content_only_mod_round_trips`, `refuses_content_outside_its_fence` (31 sunrise-mods tests
     pass), `claims_the_namespaces_its_files_name` (112 port-pack tests pass).
   - [x] 2026-11-05 Two codecs Farmer's Delight's cutting board recipes are read with, natively:
     `ItemAbility.CODEC` (`ItemAbilityIngredient`'s `action`: the ability by name, one object per
@@ -2695,7 +2695,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     and `enchantable/sword` hold under another 26.3 name the set they held: `bamboo_plantable_on` is
     `supports_bamboo`, `mushroom_grow_block` `overrides_mushroom_light_requirement`,
     `dead_bush_may_place_on` `supports_dry_vegetation` (which lets farmland in too). `tall_flowers` is
-    gone with nothing holding its set. `horizon_compat::vanilla_tags::CHANGED` lists them, each with
+    gone with nothing holding its set. `sunrise_compat::vanilla_tags::CHANGED` lists them, each with
     where a mod's addition goes: there, the 26.3 tags that take the entry in are the ones that took
     it in under 1.21.1, renamed. So `dirt` additions stay in `dirt` and join `supports_big_dripleaf`
     (it lists its blocks where 1.21.1's `big_dripleaf_placeable` took `dirt` in); `enchantable/sword`'s
@@ -2726,8 +2726,8 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     places it from the stream the mod draws from. A feature that fails while decorating is now said
     once in the log (`generator_decoration::report_failure`); before, the failure only went to
     `DecorateStats`, which nothing reads, so a mod feature failing everywhere looked like a rare one.
-    291 horizon-world tests pass.
-  - [x] 2026-11-05 Vanilla's value providers, natively (`horizon-compat/src/value_providers.rs`):
+    291 sunrise-world tests pass.
+  - [x] 2026-11-05 Vanilla's value providers, natively (`sunrise-compat/src/value_providers.rs`):
     `IntProvider` (constant, uniform, biased to bottom, clamped, clamped normal, weighted list) and
     `FloatProvider` (constant, uniform, clamped normal, trapezoid), as 1.21.1 has them. A mod makes
     them in code (`UniformInt.of(2, 5)`) or reads them with `IntProvider.CODEC`,
@@ -2752,14 +2752,14 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     generator decorates (`PlacementContext::block_survives`, the template's `SurvivalRule`) and on
     the live level (`Sim::can_survive`: the hooks `native_can_survive` and `native_may_place_on`
     existed, no translated mod answered them).
-    - Runtime (`horizon-compat`): `blocks::mod_survives` is the block's own `canSurvive`, else its
+    - Runtime (`sunrise-compat`): `blocks::mod_survives` is the block's own `canSurvive`, else its
       vanilla plant base's as NeoForge 1.21.1 has it (`BushBlock`'s, `DoublePlantBlock`'s: the
       soil's `canSustainPlant`, then the block's own `mayPlaceOn`). `blocks::survival_blocks` lists
       the mod's blocks it decides (own `canSurvive`, or a plant base kept); others stay their
       template's. A mod's code asking `state.canSurvive(level, pos)` gets the same answer. Entry
       points: `glue::can_survive` and `glue::may_place_on` (the level), `worldgen::survives` (the
       generator).
-    - Generator (`horizon-world/src/worldgen/foreign.rs`): `Handler::survival_blocks` and
+    - Generator (`sunrise-world/src/worldgen/foreign.rs`): `Handler::survival_blocks` and
       `Handler::survives`. The decoration world asks the handler first, for the states of the
       blocks it claims only: a bitset per registry, built on the first question; one atomic load
       when no mod claims any. The mod's code reads the region and writes nothing.
@@ -2772,16 +2772,16 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     Tests: `blocks::tests::a_mod_blocks_survival_is_its_own_codes` (a wild crop on sand, grass and
     stone through `BlockTags.DIRT`'s 26.3 name; a block with its own `canSurvive`; one with
     neither left to its template; the claims), `foreign::tests::a_mods_block_survives_where_its_code_says`.
-    308 compat and 292 horizon-world tests pass.
+    308 compat and 292 sunrise-world tests pass.
   - [x] 2026-11-05 A block copying a vanilla block's properties gets them; a block nothing collides
     with lets things through; a mod's own `waterlogged=true` holds water. Farmer's Delight's rice
     drew black: `Properties.ofFullCopy(Blocks.TALL_GRASS)` named a block the runtime's `COPIED`
     table (14 blocks) didn't know, so the declaration kept its stone template's occlusion,
     hardness, tool and collision. The pack's mods copy 358 distinct vanilla blocks
     (`scratchpad/copycensus.py`: `getstatic Blocks.X` then `ofFullCopy`/`ofLegacyCopy`).
-    - Declarations (`horizon-mods`): a block's properties take `copy` (a `minecraft:` block, the one
+    - Declarations (`sunrise-mods`): a block's properties take `copy` (a `minecraft:` block, the one
       `ofFullCopy` names) and `collision` (`false`: `noCollission()`).
-    - Runtime (`horizon-compat`): `block_declaration` names the copy and a `noCollission()`.
+    - Runtime (`sunrise-compat`): `block_declaration` names the copy and a `noCollission()`.
       `Blocks.X` and `Items.X` give their 26.3 ids (`api::field_id`). Checked against every static
       field of 1.21.1's two classes (1060 blocks, 1333 items): four differ, `CHAIN` (26.3's
       `iron_chain`), `POTTED_AZALEA` and `POTTED_FLOWERING_AZALEA` (`*_bush`) and
@@ -2833,7 +2833,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     (its type, spec, mod id, and file, `<modid>-<type>.toml` unless named). A `STARTUP` config
     loads at once; the others after the registries, before common setup, in the order registered.
     Each loading posts `ModConfigEvent.Loading` with its config, which mods hear to copy the values
-    into their fields (the MDK's `Config.onLoad`). The values are the spec's defaults: Horizon keeps
+    into their fields (the MDK's `Config.onLoad`). The values are the spec's defaults: Sunrise keeps
     no config files for translated mods. A server's configs load with the rest (NeoForge loads them
     as its server starts). `ModConfigSpec.isLoaded` is true.
     Test: `neo::tests::a_mods_configs_load_after_the_registries`.
@@ -2841,7 +2841,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     and budding tomatoes stayed at age 0 on wet farmland at random tick speed 300 while the wheat
     beside them grew. A mod crop without a `randomTick` of its own never ran `CropBlock`'s, and the
     tomatoes' own growth asked three things the runtime didn't answer. A run with
-    `HORIZON_COMPAT_TRACE` named them: `BlockState.canSustainPlant`, `BlockState.isFertile` and
+    `SUNRISE_COMPAT_TRACE` named them: `BlockState.canSustainPlant`, `BlockState.isFertile` and
     `CommonHooks.canCropGrow`, whose missing answer (false) stopped every growth.
     - `CropBlock`'s methods as NeoForge 1.21.1 has them, for a crop that inherits them:
       `randomTick` (light 9, then a draw of 1 in `25 / speed + 1`), `getGrowthSpeed` (the soil's
@@ -3103,7 +3103,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   answer never ends. `api::call_nested` counts the calls nothing maps in the running hook (the
   outermost `Rt::with_host`, which resets the count); past a million over ten seconds each throws
   `java.lang.Error` naming the call, which `catch (Exception e)` doesn't stop, so the hook unwinds
-  and the game goes on. Code outside hooks (loading) is never stopped; with `HORIZON_COMPAT_TRACE`
+  and the game goes on. Code outside hooks (loading) is never stopped; with `SUNRISE_COMPAT_TRACE`
   a hook that made over 100,000 such calls says so, to measure how close real hooks come. Tests:
   `breaks::tests::text_breaks_where_the_jdks_iterators_break_it` (194 rows: lines, words,
   sentences, graphemes), `an_iterator_walks_its_boundaries_as_the_jdks_does`,
@@ -3130,7 +3130,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   `LocalPlayer.getPermissionLevel` as the server last said it), and the client host's
   `command_feedback` (a line in the window's chat). Also fixed: five lines in hook points of
   `native_hooks.rs` (`native_state_id_text`, `native_state_text_at`, `native_resource_paths`, from
-  earlier commits on this branch) used `format!`/`vec!`, which horizon-mixins refuses in a hook
+  earlier commits on this branch) used `format!`/`vec!`, which sunrise-mixins refuses in a hook
   point's body; `hook_points_stay_hookable` passes again. Test:
   `commands::tests::client_commands_run_on_the_clients_tree_and_leave_the_rest_to_the_server`
   (a `/glass` mod: its root only on the client's tree, `who` sees the local player as the source,
@@ -3144,13 +3144,13 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `/create rainbowDebug` and Flywheel's `/flywheel limitUpdates`, `/flywheel backend` answer on
     the client, a bad float is answered there with its context line, `/create trains` (not on the
     client's tree) still reaches the server; the trace lists the client roots `flywheel, create, c`.
-    It took: horizon-ctl's `chat` on a game with a server (the default) now goes through
+    It took: sunrise-ctl's `chat` on a game with a server (the default) now goes through
     `handle_chat_input` as a typed line does (it sent the line to the server, past the client's
     commands), and the client host's `command_feedback` draws the whole component
-    (`horizon_client::component::to_text`: translations, siblings, styles), not its first `text`.
+    (`sunrise_client::component::to_text`: translations, siblings, styles), not its first `text`.
     Typed in the chat box (t, `/flywheel limitUpdates`, Enter) the line runs on the client too.
   - Key mappings (`RegisterKeyMappingsEvent`, 60 mods of the pack register some; new
-    `horizon-compat/src/keys.rs`): `KeyMapping` (both constructors with a context and a modifier,
+    `sunrise-compat/src/keys.rs`): `KeyMapping` (both constructors with a context and a modifier,
     `consumeClick`, `isDown`, `same`, `getKey`, `setKey`, `getTranslatedKeyMessage`, `matches`,
     `matchesMouse`...), `KeyModifier` (`SHIFT`, `CONTROL`, `ALT`, `NONE`, `isActive`), the contexts
     (`KeyConflictContext.IN_GAME`, `GUI`, `UNIVERSAL`: `isActive`, `conflicts`), and the event is
@@ -3169,7 +3169,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     chat open → nothing; the Mods page has "Create 6.0.10 + 3" with a Settings button, whose page
     lists the bundle's mappings by their translated names and keys ("Access Nearby Toolboxes: Left
     Alt", "Open Block Rotation Menu: Not Bound", Ponder's "Ponder: W"...).
-  - Raw input (`InputEvent`, new `horizon-compat/src/input.rs`): `Key` (20 mods listen),
+  - Raw input (`InputEvent`, new `sunrise-compat/src/input.rs`): `Key` (20 mods listen),
     `MouseButton.Pre` (cancellable: the game then does nothing with the press, no `Post`),
     `MouseButton.Post` (7 mods with `Pre`), `MouseScrollingEvent` (15 mods; cancelled, the hotbar
     stays), from the game's existing hooks `native_input_key` (after the window handled a key, on
@@ -3179,11 +3179,11 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     listeners, `fdcmd.sh`): the wheel with a stick in hand → "hzcheck: scroll 1.0 kept from the
     hotbar" and the hotbar stays on slot 1; the right button → "right button kept from the game";
     the left button → "left button after the game" (its `Post`); with nothing in hand the wheel
-    moves the hotbar (1 → 9). horizon-ctl's keys aren't window key events, so `InputEvent.Key` is
+    moves the hotbar (1 → 9). sunrise-ctl's keys aren't window key events, so `InputEvent.Key` is
     checked by the unit test alone.
   - The mods a jar bundles for jar-in-jar (Create's Flywheel and Ponder) now get their look:
     `write_group` writes `content-nested-<id>` for each nested jar that declares a mod (Registrate
-    declares none), and `install` puts it in `horizon-mods/<id>`; their names and versions (and
+    declares none), and `install` puts it in `sunrise-mods/<id>`; their names and versions (and
     every content mod's: `mods.toml`'s `displayName`, `version`, with a basic string's escapes now
     read) go on the Mods page, not `create 0.1.0`. A content mod carries more of a jar's assets:
     measured, the old filter (json, png, mcmeta, ogg...) left out 433 `.nbt` files in 34 jars of
@@ -3196,10 +3196,10 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `ModConfigSpec.getValues`, `ObjectSelectionList`), Flywheel's GL (`GL20`, `MemoryStack`),
     `SystemReport`, `LevelLightEngine.<init>`, `BlockAndTintGetter.getModelData`.
   - 343 compat, 17 translator (`a_mods_look_and_the_mods_it_bundles_become_content_mods` reads
-    the manifests back with `horizon_mods::Manifest::parse`, a dev-dependency), 5 port-pack
+    the manifests back with `sunrise_mods::Manifest::parse`, a dev-dependency), 5 port-pack
     install, 40 game hook and control tests pass.
 - [x] 2026-11-05 Item tooltips, as 1.21.1's `ItemStack.getTooltipLines` builds them for mods
-  (new `horizon-compat/src/tooltips.rs`). Measured in the pack: 95 jars override `appendHoverText`
+  (new `sunrise-compat/src/tooltips.rs`). Measured in the pack: 95 jars override `appendHoverText`
   (872 classes), 35 listen to `ItemTooltipEvent` (50 classes); Create 10 and 6. The game's
   `native_tooltip` hook (each frame a tooltip shows, its lines built) gives the bundle the stack and
   the lines; the mods see each line as a literal of its text: a mod item's own `appendHoverText`
@@ -3225,7 +3225,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   names (test `neo::tests::vanilla_blocks_and_items_have_their_keys`); `Minecraft.getLocale` is
   mapped. 345 compat, 17 translator tests pass.
 - [x] 2026-11-05 Common world events: a block broken or placed, a player's tick, the client joining
-  and leaving (new `horizon-compat/src/world_events.rs`). Measured in the pack (methods taking the
+  and leaving (new `sunrise-compat/src/world_events.rs`). Measured in the pack (methods taking the
   event): `BlockEvent.BreakEvent` 26 jars (33 methods, Create 2), `EntityPlaceEvent` 17 (21, Create
   3), `PlayerTickEvent.Post` 24 (35, Create 3) and `.Pre` 10 (16), `ClientPlayerNetworkEvent.LoggingIn`
   25 (26, Create 1), `.LoggingOut` 34 (47, Create 1), `.Clone` 4 (20). The runtime posted none of
@@ -3273,7 +3273,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   game (it needs a contraption assembled); vanilla entities (Create's minecart controllers) aren't
   posted yet. 349 compat, 17 translator tests pass.
 - [x] 2026-11-05 The game's own entities for mods, and a player attacking or right-clicking one
-  (new `horizon-compat/src/vanilla_entities.rs`; `events.rs`). Measured in the pack (369 jars,
+  (new `sunrise-compat/src/vanilla_entities.rs`; `events.rs`). Measured in the pack (369 jars,
   methods taking the event): `AttackEntityEvent` 16 methods, `PlayerInteractEvent.EntityInteract`
   23, `.EntityInteractSpecific` 10, in 23 jars; Create 11 of them (the wrench breaking minecarts,
   the cardboard sword sparing arthropods, minecart coupling, a schedule handed to a train's
@@ -3314,7 +3314,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     motion, pitch, equipment and effects aren't read; a player is found by place; the
     `EntityInteractSpecific` click point is the entity's feet.
 - [x] 2026-11-05 Damage for mods: the game's damage types and sources, and NeoForge's events of a
-  hit (new `horizon-compat/src/damage.rs`; new hooks `native_living_damage_pre`,
+  hit (new `sunrise-compat/src/damage.rs`; new hooks `native_living_damage_pre`,
   `native_living_damage_post`, `native_living_death`). Measured in the pack (367 jars, methods
   taking the event): `LivingDeathEvent` 24 jars (36 methods), `LivingIncomingDamageEvent` 16 (29,
   Create 1: the extendo grip notes a blow its reach dealt), `LivingDamageEvent.Pre` 14 (23), `.Post`
@@ -3342,7 +3342,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `LivingIncomingDamageEvent` once `LivingEntity.hurt` is past its guards (the game's
     `native_living_incoming_damage`: a listener changes the amount or cancels the hit);
     `LivingDamageEvent.Pre` in `actuallyHurt` after armour, enchantments and Resistance, before
-    absorption (new `native_living_damage_pre`, from horizon-world's `DamageWorld::damage_pre` for
+    absorption (new `native_living_damage_pre`, from sunrise-world's `DamageWorld::damage_pre` for
     players and the mobs' `Mob::reach_health`: a listener sets what goes on), and `.Post` once the
     health took it (`native_living_damage_post`); `LivingKnockBackEvent` (`native_living_knockback`:
     strength and direction changed, or the push canceled); a mob's `LivingDeathEvent` where
@@ -3381,7 +3381,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     sets aren't applied (the game computes its own); a player's death can't be canceled; a hit a
     mod's own code deals (`entity.hurt` from a listener or a block entity) posts no events, the
     runtime being busy in that call; a player's held item isn't known in the hit's hooks (Create's
-    extendo grip and Farmer's Delight's backstabbing ask `getMainHandItem`); Horizon pushes after
+    extendo grip and Farmer's Delight's backstabbing ask `getMainHandItem`); Sunrise pushes after
     Resistance where NeoForge's knockback event comes before; `LivingDropsEvent` (13 jars, Create 2:
     the deployer and the crushing wheels collect a kill's drops) isn't posted yet.
   - Measured again over the pack (367 jars, `coverage` with this step's translator, datagen-only
@@ -3576,7 +3576,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   with its colour; its `shouldApplyEffectTickThisTick` answers by duration, and vanilla's speed isn't the mod's; its
   `applyEffectTick` acts on the cow the host knows until the third act ends it, and not on an entity the host doesn't
   know; `onEffectAdded` gets the player and the amplifier, `onEffectStarted` the cow). 362 compat, 17 translator, 33
-  horizon-mods tests pass. In game (`hzcheck`'s `StaticEffect`: harmful, `0x3366FF`, acts every 20 ticks, ends itself
+  sunrise-mods tests pass. In game (`hzcheck`'s `StaticEffect`: harmful, `0x3366FF`, acts every 20 ticks, ends itself
   at its third act and logs each call): the content log said `hzcheck (translated): 0 blocks and items declared from its
   registration, 0 refused, 1 mob effects` and `farmersdelight (translated): ... 2 mob effects` (Comfort and
   Nourishment). `/effect give @s hzcheck:static 30 1` answered `Applied effect Static to Player65593` (its name from
@@ -3615,7 +3615,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   `/data get entity @s Health`, `foodLevel` and `foodSaturationLevel` agreed: `12.0f`, `17`, `0.0f`. No panic.
   - The cow gap of part 9b, traced: `hzcheck:static given to entity Some(456), which the game doesn't know: no
     onEffectAdded`. The effect hooks wait for the action that gave the effect to end (`native_after_hit`), but the
-    owner's console command (`horizon-ctl command`) and the dedicated console end with no such point. Their changes
+    owner's console command (`sunrise-ctl command`) and the dedicated console end with no such point. Their changes
     waited for whichever action ended next, and ran there. The next entry gives them their own.
 - [x] 2026-11-06 Measured again over the pack (packcov5; 367 jars, datagen-only APIs left out), the old way (null or
   bare receivers): 83 924 of 130 683 API methods (64.2%), 279 095 of 369 268 class uses (75.6%); packcov4 had 83 313
@@ -3751,7 +3751,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   `api_common::tests::positions_and_sections_answer_as_vanillas`. 371 compat, 17 translator and 1 + 1 + 41 game tests
   pass.
   - [ ] Outlines and collisions from shapes checked by hand in game; the 5 slow `mod_content` tests (need
-    `.local/horizon-client/26.3`, absent in this checkout; the prepared copy is `scratchpad/prepared`).
+    `.local/sunrise-client/26.3`, absent in this checkout; the prepared copy is `scratchpad/prepared`).
   - Gaps seen: `ItemBlockRenderTypes.setRenderLayer` (cutout layers), fluid pipes' side properties (vanilla
     `PipeBlock`'s getShape isn't Create's), item `getDefaultInstance`, title-screen panorama calls.
 - [x] 2026-11-06 Part 15: round 11 in game; the player's box; data component maps and patches.
@@ -3827,7 +3827,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
       farmersdelight:cooking_pot[farmersdelight:meal={...}]` answered "Unknown item component 'farmersdelight:meal'".
   - Cause: item arguments (`ItemParser`) take the types in the command registries (`persistent_components`, the
     `data_component_type` registry), which held vanilla's only. The game registers the mods' persistent component
-    types at start (`native_component_types` → `horizon_protocol::item::custom`), and its stacks already keep such a
+    types at start (`native_component_types` → `sunrise_protocol::item::custom`), and its stacks already keep such a
     component (`StackData.other`) for the hand to give the runtime. `build_registries` now adds the registered types
     to both lists, so `/give` and `/item` take `farmersdelight:meal=...` and `!farmersdelight:meal`. The value is
     checked as SNBT only; the mod's codec reads it when the runtime first sees the stack.
@@ -3838,7 +3838,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     config...), SecurityCraft 81, Domum Ornamentum 44, Waystones 38, Comforts 32, Create 19 (toolbox contents and
     UUID, backtank air, enchantments), Farmer's Delight 14 (the cooking pot's meal and container, cabinets' names),
     Create Big Cannons 13...
-    - `Items::block_entity_copies` (horizon-items): the block's loot table's functions with source `block_entity`,
+    - `Items::block_entity_copies` (sunrise-items): the block's loot table's functions with source `block_entity`,
       each with its `include`/`exclude` and the entry's item (`BlockEntityCopies`).
     - New hook `native_block_entity_components(pos, entity, components)`, fragment
       `block_entity_components.json`. The game asks it as a player (`break_block_as_player`) or an explosion
@@ -4015,7 +4015,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     them on classes past `Block`, `Item` and `BlockItem` (`BaseRailBlock` 10, `LiquidBlock` 6, `DoorBlock`,
     `FarmBlock` and `SpawnEggItem` 5 each, `CropBlock`, `SlabBlock`, `SimpleWaterloggedBlock` 4 each; the
     drills' and saws' `BlockHelper.destroyBlockAs` melts broken ice by `instanceof IceBlock`).
-    - New `tools/vanilla_classes.py` writes `horizon-compat/src/vanilla_classes.rs` from the merged jar: each
+    - New `tools/vanilla_classes.py` writes `sunrise-compat/src/vanilla_classes.rs` from the merged jar: each
       block's class from `Blocks`' static initialiser (`register("ice", new IceBlock(...))`; its helpers such as
       `log` or `stair` by what they construct; the six registered by a `references.Blocks` key), each item's
       from `Items`' (`registerItem` by name or key, `registerBlock` by its block's id, factories such as
@@ -4279,7 +4279,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `MultiPlayerGameMode.performUseItemOn` posts `RightClickBlock` before the block and the item act; a canceled
     event answers with its `getCancellationResult()`, the packet goes to the server either way, and
     `Minecraft.startUseItem` ends the click on a result that consumes the action (swinging on `SUCCESS`) or
-    `FAIL`: the off hand is never tried. Horizon's client posted the event from the use key for both hands and
+    `FAIL`: the off hand is never tried. Sunrise's client posted the event from the use key for both hands and
     did not act on the answer.
   - Game: a new hook `native_client_use_item_on(pos, face, point, hand, &mut NativeClientUse)` (fragment
     `client_use_item_on.json`), called in `remote_use_item_on` once the client has picked a block, for each hand it
@@ -4325,7 +4325,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     (90.1%). Still counted missing though mapped, for want of a receiver the probe can make: a codec's
     `forGetter`, `group` and `Products.apply`, a menu's `Slot` methods, `BlockState.cycle` (needs a property of
     the state's block).
-- [x] 2026-11-06 Part 32: entity models, natively (`horizon-compat/src/models.rs`).
+- [x] 2026-11-06 Part 32: entity models, natively (`sunrise-compat/src/models.rs`).
   - packcov7t counted 5032 missing uses in 82 of the pack's jars on the classes a mod builds and draws an entity
     model with: the layer builders (`CubeListBuilder`, `CubeDeformation`, `PartDefinition`, `MeshDefinition`,
     `LayerDefinition`: 3017 uses, 47 jars), `PartPose` (658), `ModelPart` (1034, 74 jars), `EntityModelSet`
@@ -4405,7 +4405,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     arms) and `entity_render::tests` (a material's sprite on its sheet; a wrapped consumer's model drawn from
     its sprite; a mob renderer posing its model and drawing it with its texture: the head turned 30 degrees,
     the arm's idle bob, seven parts on the mod's sprite, the `1.501` lift; a canceled `Pre` drawing nothing).
-- [x] 2026-11-06 Part 34: the camera, natively (new `horizon-compat/src/camera.rs`).
+- [x] 2026-11-06 Part 34: the camera, natively (new `sunrise-compat/src/camera.rs`).
   - packcov8 counted 1243 missing uses in 112 keys around the camera: `Camera.getPosition` (246 uses, 66 jars),
     `GameRenderer.getMainCamera` (129, 42), the game renderer's shader getters (`getPositionTexShader` 91, 48
     jars...), `Minecraft.getCameraEntity` (68), `EntityRenderDispatcher.cameraOrientation` (38), `Camera.getEntity`
@@ -4449,7 +4449,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     to 27; all missing uses from 67364 to 64481. Not counted by packcov: the vertices a mod writes one by one
     (`addVertex` in 112 of the pack's jars, `putBulkData` in 26), which every consumer answered by chaining and
     dropping them: no key was missing, nothing was drawn (Part 35).
-- [x] 2026-11-06 Part 35: the vertices a mod writes one by one, drawn (new `horizon-compat/src/vertices.rs`).
+- [x] 2026-11-06 Part 35: the vertices a mod writes one by one, drawn (new `sunrise-compat/src/vertices.rs`).
   - A world consumer (`MultiBufferSource.getBuffer(type)` in a block entity's or an entity's renderer, maybe
     wrapped in a sprite) keeps the vertices written into it: `addVertex` in each of its forms (a position, under
     a `Matrix4f` or a `PoseStack.Pose`, a `Vector3f`, the whole vertex at once), then `setColor` (ints, floats, one
@@ -4694,9 +4694,9 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - Difference: vanilla's `getVolume()` multiplies by the sound definition's own volume
     (`sounds.json`). Here the game applies that factor itself, so an override that leaves it out
     (Create's) gets it too. This only matters for definitions whose volume isn't 1.
-  - With `HORIZON_COMPAT_TRACE`, the first sound of each class and event is traced: event,
+  - With `SUNRISE_COMPAT_TRACE`, the first sound of each class and event is traced: event,
     volume, pitch, looping, and whether the game started it. Test rounds run with
-    `HORIZON_NO_AUDIO`, so the game has no sound library and starts none. A round shows which
+    `SUNRISE_NO_AUDIO`, so the game has no sound library and starts none. A round shows which
     sounds a mod plays, not that they are heard. The engine side is covered by its test.
   - Tests: `sounds::tests::a_mods_ticking_sound_plays_as_it_says_until_it_stops`,
     `sound_engine::tests::an_owned_sound_plays_as_its_owner_sets_it`.
@@ -4709,10 +4709,10 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `RenderType.bufferSize`, `IntList.getInt`.
   - Create's kinetic hum reaches the game. Its `ContinuousSound` plays
     `minecraft:entity.minecart.inside`, looping, at pitch 0.85 and volume 0.009 (one motor's
-    share of Create's soundscape). The round has no sound library (`HORIZON_NO_AUDIO`), so the
+    share of Create's soundscape). The round has no sound library (`SUNRISE_NO_AUDIO`), so the
     game starts none.
   - Left: an OpenGL shader probe in Flywheel's code (`GL20.glCreateShader`, LWJGL's
-    `MemoryStack`; Horizon draws with its own renderer), a `DynamicTexture` (Flywheel's
+    `MemoryStack`; Sunrise draws with its own renderer), a `DynamicTexture` (Flywheel's
     `NoiseTextures.reload`), and one `List.forEach` on null.
 - [x] 2026-11-06 Part 46: vanilla's custom data (`minecraft:custom_data`), a stack's free-form NBT.
   packcov10: 40 mods call `CustomData.copyTag` (147 uses). Of `CustomData` only its constructor
@@ -4760,10 +4760,10 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `a_support_shape_is_the_classes_own_else_the_collision_shape`.
 - [x] 2026-11-06 Part 48: a content mod block's sturdy faces in the game itself. Part 47 left
   the game's own support checks (torches, rails, lanterns, redstone: 60 reads of the sturdy bits
-  in horizon-world) reading a translated block's template's faces: a Create shaft lying sideways
+  in sunrise-world) reading a translated block's template's faces: a Create shaft lying sideways
   held a torch on top like the glass block it is templated on.
-  - `horizon_world::level::sturdy_faces(shape)`: the bits `StateFacts.sturdy` holds (`support * 6 +
-    direction`) for a support shape, from horizon-world's own `SupportType` tests of each face's
+  - `sunrise_world::level::sturdy_faces(shape)`: the bits `StateFacts.sturdy` holds (`support * 6 +
+    direction`) for a support shape, from sunrise-world's own `SupportType` tests of each face's
     slice (`block_support.rs`: FULL the whole face, CENTER `Block.column(2, 0, 10)`, RIGID the
     block less `Block.column(12, 0, 16)`; 26.3's class files test the same as 1.21.1's).
   - A content block with shapes gets, per state, the bits of its shape (the one the game also
@@ -4906,7 +4906,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - An entity's main arm (`getMainArm`, the barrel's side for Create's gadgets), a mod class's own
     aside: the right one, vanilla's default (the game tells neither a player's option nor a mob's
     handedness).
-  - Traces for a round (`HORIZON_COMPAT_TRACE`): a mod item's `use` and its result, and each hurt a
+  - Traces for a round (`SUNRISE_COMPAT_TRACE`): a mod item's `use` and its result, and each hurt a
     mod deals a vanilla entity (by how much, taken or refused).
   - Not modelled: a payload sent on the client's connection from the server's thread (vanilla's
     goes to the server as the local player's; here it isn't sent).
@@ -5015,7 +5015,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - Sound: the waiting call holds no borrow of the runtime while the game runs (the game is outside
     it), the hook's runtime comes from that call's own `&mut`, and the garbage collector doesn't run
     while a game is set (as in any hook).
-  - Tests: `horizon_compat_core::tests::a_hook_gets_the_runtime_that_waits_for_the_game`,
+  - Tests: `sunrise_compat_core::tests::a_hook_gets_the_runtime_that_waits_for_the_game`,
     `damage::tests::the_game_runs_the_damage_events_of_a_mods_blow_inside_it`.
   - In game (the potato round): the four hooks the game fires for the potato's blow
     (`living_incoming_damage`, `living_damage_pre`, `living_damage_post`, `living_knockback`) run in
@@ -5128,7 +5128,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - Adding it (`addFreshEntity`, `addFreshEntityWithPassengers`, `tryAddFreshEntityWithPassengers`)
     hands its compound to the game, which makes the entity as `/summon <kind> <pos> <nbt>` does
     (`Host::summon`, `native_summon`). A mob `finalizeSpawn` was asked of is finished as the game
-    adds it (`horizon:finalize`). A lightning bolt strikes instead (`Host::strike_lightning`,
+    adds it (`sunrise:finalize`). A lightning bolt strikes instead (`Host::strike_lightning`,
     `native_strike_lightning`, API @API:mod_made_entities@), as a real strike or a flash only,
     credited to its cause. From then on the object stands for the game's entity
     (`vanilla_entities::adopt`), so the mod's later calls (`getX`, `discard`) reach it. A client's
@@ -5164,7 +5164,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
 - [x] 2026-11-06 Part 58: `ModelBakery`'s constants.
   The `List.forEach` on null left in every Create round isn't Create's `sync_edge_group` packet, the
   log line before it (Parts 56 and 57 named it after that). A round with
-  `HORIZON_COMPAT_BACKTRACE=List.forEach` shows it comes from Create's first world render
+  `SUNRISE_COMPAT_BACKTRACE=List.forEach` shows it comes from Create's first world render
   (`ClientEvents.onRenderWorld`): catnip's `DefaultSuperRenderTypeBuffer` starts its buffers with
   `ModelBakery.DESTROY_TYPES.forEach(...)`, and the runtime had none of `ModelBakery`'s constants.
   Measured over the pack (367 jars): `MISSING_MODEL_LOCATION` in 7 jars (9 reads),
@@ -5183,7 +5183,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - In game (the fluids round, `pumpgame.sh`, which logs in as every round does): the `List.forEach`
     on null is gone from the round's unmapped calls. Left at login: Flywheel's GL calls and
     `DynamicTexture` (3), both from Flywheel's own GL backend starting (`NoiseTextures`), which
-    Horizon doesn't run.
+    Sunrise doesn't run.
 - [x] 2026-11-06 Part 59: chunks by their coordinates, and mod blocks' own `updateShape` in the game.
   The fluids round (`pumpgame.sh`: a creative motor turns a mechanical pump, a pipe from a walled-in
   water source on one side, a pipe into a fluid tank on the other) moved no fluid. Create's pipes look
@@ -5196,7 +5196,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   With the chunk found, water reached the tank, but 200 mB of the source's 1000. The pipes'
   block entities showed why: pipes put down by `/setblock` keep their default shape, open on every
   side, so each still had open ends to the north and up. In vanilla the pipe's own `updateShape`
-  closes them as the pump goes in next to it. Horizon has the hook point for it
+  closes them as the pump goes in next to it. Sunrise has the hook point for it
   (`native_update_shape`, which `GameLevel::before_update_shape` calls for every neighbour change),
   but nothing answered it for a translated block, so a mod block's state never followed its
   neighbours. Measured: 562 classes in 88 of the pack's jars declare their own `updateShape`
@@ -5273,7 +5273,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - compat `fluids`: `FlowingFluid.getNewLiquid(level, pos, state)` asks the game (`Host::new_liquid`)
     and answers with the same `FluidState` objects the level's blocks give; none where no game
     answers.
-  - horizon-world: `Behaviours::new_liquid_for`, the `getNewLiquid` the game's fluid ticks already
+  - sunrise-world: `Behaviours::new_liquid_for`, the `getNewLiquid` the game's fluid ticks already
     run. The game: `Game::native_new_liquid`, which the block entity ticks' host answers with.
   - Tests: `fluids::tests::a_drained_source_asks_the_game_whether_it_fills_again`.
   - In game (`INFINITE=1 pumpgame.sh`: the round's source walled in between two more, over stone):
@@ -5290,7 +5290,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   bucket ended up an empty bucket with nothing in the drain. Vanilla's client asks the clicked
   block itself (`MultiPlayerGameMode.performUseItemOn`: `useItemOn`, then `useWithoutItem` for the
   main hand) and ends the click when it takes it; Create's depot answers `SUCCESS` on the client
-  and takes the item only on the server. Horizon's client predicted the click from the game's own
+  and takes the item only on the server. Sunrise's client predicted the click from the game's own
   blocks, so a mod block always passed: the click went on to the other hand, whose use reached
   the server with an empty hand (the depot handed the item back), and to the item's own use (the
   water bucket emptied over the drain). Measured over the pack (367 jars): 565 classes in 87 jars
@@ -5357,10 +5357,10 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - compat `components`: a stack's `minecraft:potion_contents` goes to the game's stack and comes
     back (also in a block entity's saved items); vanilla's potions and tipped arrows hold
     `PotionContents.EMPTY` when nothing was set.
-  - horizon-client `native_components`: the vanilla components a translated mod's stacks carry
+  - sunrise-client `native_components`: the vanilla components a translated mod's stacks carry
     include the potion contents, read and set as the game's own stacks read them.
   - Left: `getAllEffects`, `hasEffects`, `getColor` and `forEachEffect` need each potion's effects,
-    which the game's tables have (`horizon-client-core::potions`) and the runtime doesn't yet.
+    which the game's tables have (`sunrise-client-core::potions`) and the runtime doesn't yet.
   - Tests: `food::tests::a_made_potion_carries_its_contents_to_the_game_and_back`.
   - In game (the spout round): the glass bottle's depot holds a `minecraft:potion` with
     `{"minecraft:potion_contents": {potion: "minecraft:water"}}`, drawn as the game's water bottle;
@@ -5416,7 +5416,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - compat-core `Host`: `container`, `container_item`, `set_container_item`, `container_changed`,
     `container_can_place` (`canPlaceItem`) and `container_can_place_through`, `container_face_slots`,
     `container_can_take` and `hopper_filled`; `MemoryHost` keeps containers by position for tests.
-  - horizon-client `native_items`: `native_vanilla_container` and its slot helpers read and change
+  - sunrise-client `native_items`: `native_vanilla_container` and its slot helpers read and change
     the game's own containers (the same `View` the game's hoppers use, so a double chest and a
     hopper's cooldown stay one), and the bundle's hosts map the `Host` methods onto them
     (fragment `vanilla_item_handlers`).
@@ -5487,7 +5487,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   Measured over the pack: 67 jars of 369 use `Capabilities.ItemHandler.BLOCK` (224 classes), and 67
   register a block entity capability (184 `registerBlockEntity` calls, 15 `registerBlock`); a hopper
   should reach each of those machines.
-  - horizon-client: four hooks, asked where the block faced has no container of the game's own (the
+  - sunrise-client: four hooks, asked where the block faced has no container of the game's own (the
     game's containers keep vanilla's rules): `native_hopper_insert` in `ejectItems` (left false, a
     container entity there is tried), `native_hopper_extract` in `suckInItems` (a block with a handler
     answers, and the items lying on it stay), `native_dropper_insert` in the dropper's `dispenseFrom`
@@ -5565,7 +5565,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - port-pack `carry`: the same for a carried pack, like a mod's tag additions; they name
     namespaces for the claim as tag additions do (a namespace whose textures its atlas additions
     list is the mod's).
-  - horizon-mods: the content fence lets a mod add to any namespace's atlases (docs/mods.md).
+  - sunrise-mods: the content fence lets a mod add to any namespace's atlases (docs/mods.md).
   - client `mod_content::build`: atlases merge as resource packs' do, the base's sources first,
     then each mod's in load order. A source of a kind the game does not read is left out with a
     warning: the game's reader fails a whole atlas file on one unknown source, and FramedBlocks'
@@ -5579,7 +5579,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     atlas addition carried), `carry::tests::claims_the_namespaces_its_files_name` (an atlas
     addition carried, its textures' namespace claimed), `mod_content::tests::atlas_additions_merge_after_the_bases_sources`,
     `hud::tests::an_animated_sprite_a_mod_lists_in_the_block_atlas_packs_its_first_frame_and_animates`,
-    horizon-mods' `content_only_mod_round_trips` with an atlas file.
+    sunrise-mods' `content_only_mod_round_trips` with an atlas file.
   - Left: 1.21.1's `paletted_permutations` read palettes from `textures/`, 26.3's from
     `textures/palettes/` (vanilla's trim palettes moved to `trim/<material>` and `trim_base`), so a
     mod's trim permutations generate nothing yet: Create's cardboard armour items' in the block
@@ -5627,7 +5627,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     black), else null. Unmapped, it answered the stand-in of a static method returning its own
     class, a new `DyeColor`: Create's toolbox took any item it was clicked with for a dye and
     turned white instead of opening.
-  - horizon-ctl: `key alt` (`lalt`, `option`), Create's toolbelt key.
+  - sunrise-ctl: `key alt` (`lalt`, `option`), Create's toolbelt key.
   - Tests: `item_wrappers::tests::a_players_handler_is_their_inventory_whose_armour_takes_only_what_is_worn_there`
     (41 slots, dirt onto dirt, a helmet only on the head and one of two, torches out of the off
     hand, the game's slots changed), `item_wrappers::tests::a_stack_is_equipped_where_its_item_is_worn`
@@ -5649,7 +5649,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     change it (`setItemSlot` on the game's entity is unmapped). `PlayerMainInvWrapper`'s pop
     animation and menu broadcast after an insert, and `canUseSlot` for mobs, aren't modelled; the
     inventory a player's handler reaches is the acting player's (as every `Inventory` call's).
-- [x] 2026-11-06 Part 72: the control socket's keys reach mods' `InputEvent.Key`. `horizon-ctl key`
+- [x] 2026-11-06 Part 72: the control socket's keys reach mods' `InputEvent.Key`. `sunrise-ctl key`
   drove the game's own key handling and the open screen, but mods heard only the window's real key
   events (`native_input_key` takes a winit `KeyEvent`), so nothing a mod opens on a key in the world
   could be driven from a test: Create opens its toolbox's radial menu on the toolbelt key (left Alt)
@@ -6390,19 +6390,19 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     times: that biome colour; equal across the runs: a constant, white none), once with plains'
     (a colour derived from a biome one without being it). The last source holds for higher
     indices.
-  - horizon-mods: a block's `properties.tints` (all states, or by one own state property), each
+  - sunrise-mods: a block's `properties.tints` (all states, or by one own state property), each
     source `grass`, `foliage`, `dry_foliage`, `water`, `none` or a colour number; checked like
     `render_shape`. docs/mods.md says it.
   - translator: the content hook asks the tints as it asks render shapes (the default state, then
     one property at a time; one property deciding gives its values' own).
-  - client: a mod state's facts row carries its `tints`; horizon-items `StateFacts.tints`; the
+  - client: a mod state's facts row carries its `tints`; sunrise-items `StateFacts.tints`; the
     mesher tints a mod state by them (two sources kept, the second for any higher index), with the
     game's own biome blend.
   - Tests: compat 554 (6 new: a registered handler answers for its block; vanilla's blocks their
     own colours; `getColorForPower` in vanilla's floats, worked by hand; the probe tells a biome
     colour from constants and from a state's own (a rail's power); the resolvers through
-    `getBlockTint`; a biome's data colours and modifiers), translator 19, core 7, horizon-mods 34
-    (1 new: declared tints, all states or by a property, and what is refused), horizon-items 53
+    `getBlockTint`; a biome's data colours and modifiers), translator 19, core 7, sunrise-mods 34
+    (1 new: declared tints, all states or by a property, and what is refused), sunrise-items 53
     (the facts row's tints read, what it can't read untinted).
   - In game (`p87scene.sh`): Create's controller rails set to powers 0 to 14 draw their wire from
     dark to bright red as vanilla's dust beside them does; power 15's brightest pixel is
@@ -6947,7 +6947,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   42 go to classes with a rule: slabs, doors, fence gates, chains, ladders, trapdoors, bars, beds,
   rails, plants, `FaceAttachedHorizontalDirectionalBlock` (Create's placard, clipboard and factory
   panel), `MultifaceBlock`...
-  - World (`horizon-world`): `Behaviours::class_update_shape` runs `updateShape` from the first of
+  - World (`sunrise-world`): `Behaviours::class_update_shape` runs `updateShape` from the first of
     the classes it is given (simple names, nearest first) that the state's block has among its
     classes, past the level's hook, on a view of the level that is only read
     (`level/read_level.rs`: every read is the level's, writes go nowhere, a random of its own).
@@ -7029,7 +7029,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `PlainTextContents.LiteralContents`, made once per component and of the classes a mod's
     `instanceof` tests (`ComponentContents`, `PlainTextContents`); `MutableComponent.create`
     (11) makes the component of a translation or text and gives the same contents back.
-  - Probe (`horizon-mod-translator`'s coverage run): samples of a `ResourceKey` (stone's item key)
+  - Probe (`sunrise-mod-translator`'s coverage run): samples of a `ResourceKey` (stone's item key)
     and a registry lookup (`HolderLookup$RegistryLookup`, `HolderGetter`: the item registry, as
     the level's registries look it up). Without them `getOrThrow(key)` (33 and 20 mods) was
     counted missing though compat answers it.
@@ -7608,7 +7608,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `Integer.MAX_VALUE`, a counter is one object a player; a listener for any player's event hears
     each total, doubles what it keeps and cancels a jump, which is still scored; a client's player
     awards nothing and its counter keeps its own, a player the game can't reach keeps theirs, a
-    type's statistics are one object a value, listed as made), horizon-client 1 new (a statistic
+    type's statistics are one object a value, listed as made), sunrise-client 1 new (a statistic
     set outright is sent but not scored; not run here: it builds with the game's tests), translator
     22.
 - [x] 2026-11-08 Part 117: mods' world data saved with the world, a level per dimension, and the
@@ -7739,13 +7739,13 @@ Pass `--game-dir`: the game folder defaults to the working directory.
       an atomic read and a lookup when nothing changed.
     - The tracker's `loadConfigs(type, folder, override folder)` reads from the override folder
       as `resolveBasePath` does. `unloadConfigs` and the server's stop share `unload`.
-  - Where Horizon differs, and why: every runtime still loads the SERVER configs from `config/`
-    at the "Config loading" step, standing in until a server starts. Horizon asks a mod's code
+  - Where Sunrise differs, and why: every runtime still loads the SERVER configs from `config/`
+    at the "Config loading" step, standing in until a server starts. Sunrise asks a mod's code
     for its creative tabs (the probe runtime) and biome modifiers (world generation's) when the
     content is built, before any world opens. NeoForge asks for both with a server's configs
     loaded, and reading them earlier would throw. The server's runtime hears `Loading` twice for
     them, at its start and as its server starts. A client of another process's server keeps
-    those in `config/`, since no Horizon server sends its configs yet.
+    those in `config/`, since no Sunrise server sends its configs yet.
   - Measured (packcov31, the same 367 jars): unchanged, methods 108178/130226 (83.1%), uses
     339942/372747 (91.2%), distinct missing 9352. Create 3240/3972. This part changes when and
     from where configs load. It adds no new API methods (the tracker's `loadConfigs` was
@@ -7761,7 +7761,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
       runs, `config/` once it stopped, `Loading` at each change and none when nothing changed.
     - FML's `loadConfigs(type, folder, override folder)` reads the override folder's file and
       makes none in `config/`.
-  - In the game (`p118scene.sh`, Create, one world played twice, `HORIZON_COMPAT_TRACE` lines):
+  - In the game (`p118scene.sh`, Create, one world played twice, `SUNRISE_COMPAT_TRACE` lines):
     - Session 1: the server made the world's `serverconfig/` with NeoForge's `readme.txt` (469
       bytes, its text exactly). `config/create-server.toml` was written. The server loaded its
       configs (start 1, overrides in the world's `serverconfig/`), and the client and world
@@ -7810,7 +7810,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     - `native_frame_partial_tick` and `native_paused` (`Minecraft.isPaused`).
     - The new hook `frame` runs each frame before the draw. `NativeMob` carries the mob's pitch,
       head and body angles.
-  - The host (`horizon-compat-core`): `EntityView` gains a pitch, a head and a body angle.
+  - The host (`sunrise-compat-core`): `EntityView` gains a pitch, a head and a body angle.
     `Host::turn_entity(id, Turn)`, `turn_client_player`, `client_player_on_ground` and `paused`
     are new.
   - Compat:
@@ -7831,7 +7831,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     - `RenderFrameEvent.Pre` and `Post` (`camera.rs`): each frame, with the frame's real-time
       ticks and partial tick in a `DeltaTracker`. `DeltaTracker` reads them.
       `Minecraft.isPaused` is the game's.
-  - Where Horizon differs, and why: the game has no point after its draw for mods. `Post` of a
+  - Where Sunrise differs, and why: the game has no point after its draw for mods. `Post` of a
     frame is posted at the start of the next one, just before its `Pre`.
   - Measured (packcov32, the same 367 jars): methods 108389/130226 (83.2%, was 108178), uses
     340241/372747 (91.3%, was 339942), distinct missing 9292 (was 9352). Create 3254/3972 (was
@@ -7909,13 +7909,13 @@ Pass `--game-dir`: the game folder defaults to the working directory.
       primitive is due (a `Predicate`, a `ToIntFunction`).
     - A quad built with the `Tesselator` now repeats its texture past 0..1, as `GuiGraphics.blit`
       already did (`wrapped`). Before, Ponder's frame with v of -0.25 drew nothing.
-  - Where Horizon differs, and why:
-    - F1 hides the layers in Horizon before they are asked, so they get no events with F1.
+  - Where Sunrise differs, and why:
+    - F1 hides the layers in Sunrise before they are asked, so they get no events with F1.
     - One of the game's layers that draws several rows can't hide one row. If a mod cancels the
       `Pre` of only some of them, it draws them all (traced once).
-    - The events follow Horizon's drawing order.
+    - The events follow Sunrise's drawing order.
     - `camera_overlays`, `spectator_tooltip`, `demo_overlay`, `debug_overlay` and
-      `saving_indicator` get none, as Horizon draws those elsewhere.
+      `saving_indicator` get none, as Sunrise draws those elsewhere.
     - Each event gets its own `GuiGraphics`.
   - Measured (packcov33, the same 367 jars): methods 108473/130226 (83.3%, was 108389), uses
     340334/372747 (91.3%, was 340241), distinct missing 9279 (was 9292). Create 3256/3972 (was
@@ -7948,7 +7948,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
       `projectToPlayerView`, read as 0, so the arrow ignores the bob.
     - Seen, not from the mods: after `item replace ... armor.chest` in survival, the HUD drew no
       armour row. The server's `Armor` read 6.0 and the client's inventory showed the
-      chestplate. This is Horizon's own HUD and is left for a later part.
+      chestplate. This is Sunrise's own HUD and is left for a later part.
 - [x] 2026-11-08 Part 121: the mods' own particles. The providers a mod registers make its
   particles, which run on vanilla's particle classes modelled here, and the game draws their quads.
   Create's fans now blow their air currents' wisps.
@@ -8005,7 +8005,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     - `native_particle_admitted(at, force, decreased)` is the check the game's own particles pass
       (now `ParticleEngine::admits`). The mods' particles and the game's draw from the same random,
       in the order they are asked.
-  - The host (`horizon-compat-core`): `ParticleQuad`, `Host::particle_quad` and
+  - The host (`sunrise-compat-core`): `ParticleQuad`, `Host::particle_quad` and
     `Host::particle_admitted` are new.
   - Compat (`particle_engine.rs`, new):
     - The engine holds the providers by type id, the queues by render type in NeoForge's order, and
@@ -8032,7 +8032,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     - A call on null of `Particle.render`, `getRenderType`, `SpriteSet.get` or
       `ParticleProvider.createParticle` throws `NullPointerException`, as the JVM's does. Before,
       it was unmapped.
-  - Where Horizon differs, and why:
+  - Where Sunrise differs, and why:
     - Vanilla's own particle subclasses (`TerrainParticle`, `FlameParticle`, `RisingParticle`,
       `BaseAshSmokeParticle`...) aren't modelled yet. A mod's class extending one doesn't run, and
       a vanilla provider given a mod's type is the game's to draw. Block particles (`TerrainParticle`,
@@ -8146,7 +8146,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
       kind. Create's `CTModel` gave the missing sprite as its particle icon, which the game's
       atlas lacks.
     - A wrapper whose wrapped model is a mod's asks that model's own methods first.
-  - Where Horizon differs, and why:
+  - Where Sunrise differs, and why:
     - A vanilla block's crumbs stay the game's: the hook answers only for the translated mod's
       blocks.
     - `BlockRenderDispatcher.getBlockModel` still gives the game's model, not one a mod put at the
@@ -8249,7 +8249,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
       a mod's fan, a burning arrow's hit.
     - The client now keeps that bit (`own_on_fire`). The screen's flames follow it, as vanilla
       draws them by `isOnFire()`. The window's own game in frame still reads its fire ticks.
-  - Where Horizon differs, and why:
+  - Where Sunrise differs, and why:
     - `extinguishFire` on the game's mob or player uses the game's 26.3 `clearFire`, which keeps
       a negative countdown (`min(0, ticks)`); 1.21.1's sets 0. Its sound plays for one burning
       now, not one that burned at the end of its last tick (`wasOnFire`).
@@ -8388,7 +8388,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
       messages.
     - Moving from one seat to the next in one use unseated the player. Leaving the first marked
       a teleport, which takes a rider off. `Leave` no longer marks one.
-  - Where Horizon differs, and why:
+  - Where Sunrise differs, and why:
     - Only a server's players ride a mod's entity. The game's mobs don't (Create seats a mob the
       player leads), and nor do the mods' own entities.
     - No `EntityMountEvent` for a mod's entity.
@@ -8574,13 +8574,13 @@ Pass `--game-dir`: the game folder defaults to the working directory.
         `Long2ObjectMap$Entry.getLongKey`...) are the runtime's map entries.
   - Fixed on the way: `Integer.parseInt(s, 0)` panicked on Rust's radix check, which stopped 29
     mods' measurement. It now throws as the JDK does.
-  - Where Horizon differs, and why:
+  - Where Sunrise differs, and why:
     - Hexadecimal floating-point text (`0x1.8p1`) isn't parsed; it throws
       `NumberFormatException`.
     - `Character.digit` knows only ASCII digits and letters.
     - `parseUnsignedLong` gives approximate messages for some overflows.
     - `DoubleStream`'s `sum` and `average` add plainly, where the JDK compensates for rounding.
-    - What a mod prints shows only when tracing (`HORIZON_COMPAT_TRACE`). A stack trace has no
+    - What a mod prints shows only when tracing (`SUNRISE_COMPAT_TRACE`). A stack trace has no
       frames: translated code has none to give.
     - `Object.wait` stays unmapped, because only one thread runs a mod's code.
     - `Objects.requireNonNull` and `requireNonNullElse` still let null through, and
@@ -8708,7 +8708,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - The probe: an instance call on a registry (`Registry.getKey`, `getHolder`, `get`...) is
     tried on `BuiltInRegistries.ITEM`. Part 125's fix left these calls without a real registry
     to run on, so they counted as missing. In the game they are asked of one.
-  - Where Horizon differs, and why:
+  - Where Sunrise differs, and why:
     - A library's throwable is known by its name, not by its class file, which the runtime
       doesn't read. A throwable without such a name (the game's `ThrowingComponent`) still
       misses.
@@ -8757,16 +8757,16 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     and the libraries' reflection (`Method.invoke` 57, `getDeclaredFields` 45).
 - [x] 2026-11-08 Part 127: the translator's README, with its progress in numbers and figures. The repo
   `GUNNA-at/horizon-mod-translator` (private, branch `mod-translator`) now opens on `.github/README.md`
-  (English) and `.github/README.ru.md` (Russian); Horizon's own `README.md` is untouched. Both are written
+  (English) and `.github/README.ru.md` (Russian); Sunrise's own `README.md` is untouched. Both are written
   from `PRODUCT.md` with the impeccable design skill: what it is, where it stands, what works in the game,
-  how to try it, how it works, where the translator stops and Horizon begins, how the numbers are checked,
+  how to try it, how it works, where the translator stops and Sunrise begins, how the numbers are checked,
   and the open gaps.
   - `tools/translator_progress.py record <run dir>` sums a pack run's `coverage` reports as
     `packcov_summary.py` and `libcov_summary.py` do (datagen-only APIs left out) and keeps every run in
     `docs/translator/progress.json`, with the newest run's per-jar numbers and commonest gaps. All 43 runs
     are in it, runs 2 and 10 (no summary at the time) summed from their reports now.
   - `render` draws the figures from that file, light and dark, English and Russian
-    (`docs/translator/*.svg`). They are Horizon's design system: the launcher's sky (`launcher/src/sky.rs`:
+    (`docs/translator/*.svg`). They are Sunrise's design system: the launcher's sky (`launcher/src/sky.rs`:
     its bands, stars, sun and far hills, the same numbers) under the name, with a skyline made of the pack,
     one column per jar; coverage over the runs for the pack and for Create; the jars by their share of
     calls answered; the five stages from a jar to the game. Text is measured with the fonts and embedded
@@ -8784,7 +8784,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - The commits' author is GitHub's noreply address, so no personal email is published. Rewriting the
     author changed every hash and no tree; the log and `progress.json` name the new hashes. Both repos were
     made afresh from the rewritten history, so no old commit stays reachable on GitHub; the earlier private
-    ones are kept, renamed `horizon-mod-translator-old` and `horizon-mixins-old`. Actions stay off.
+    ones are kept, renamed `sunrise-mod-translator-old` and `sunrise-mixins-old`. Actions stay off.
 - [x] 2026-11-08 Part 128: the mods' mobs think and move. A mod's class that extends `LivingEntity`, `Mob`,
   `PathfinderMob`, `AgeableMob`, `Animal`, `Monster` or `WaterAnimal` runs as vanilla's does, on three new
   modules (7,600 lines; all of the mod's own overrides first, called virtually as the JVM does):
@@ -8878,24 +8878,24 @@ Pass `--game-dir`: the game folder defaults to the working directory.
       (`mobs.rs`), the one that moves Waddles' penguins.
 - [x] 2026-11-08 Part 130: from a Java mod to a game that runs it, in the launcher. Until now a translated mod
   reached the game through scratch scripts (a bundle, a copy of the tree, the hook fragments stamped by hand,
-  horizon-mixins applied, a cargo build, `--dev-mod` for the content), on this Mac only.
-  - `horizon-launcher mods add-java <jar|folder|modpack> [--instance NAME] [--build --trust-native-code]`
-    (`native_mods::add_java`): `horizon_port_pack::install` into the instance's folder, the content mods and the
-    translated code's folders (`horizon-native-mods/<id>_translated/`) turned on in `horizon-mods.txt`, with the
+  sunrise-mixins applied, a cargo build, `--dev-mod` for the content), on this Mac only.
+  - `sunrise-launcher mods add-java <jar|folder|modpack> [--instance NAME] [--build --trust-native-code]`
+    (`native_mods::add_java`): `sunrise_port_pack::install` into the instance's folder, the content mods and the
+    translated code's folders (`sunrise-native-mods/<id>_translated/`) turned on in `sunrise-mods.txt`, with the
     content mods of the mods a jar bundles (`install::Outcome::bundled`: Create's Flywheel and Ponder). `--build`
     runs `native-build` after it. Kept out of the MCP tools (`cli_tools::NOT_TOOLS`): turning a mod's code into a
     native mod and building it is the player's decision. A mod's `.jar` dropped on the launcher's window is
     translated into the selected instance (`import::Dropped::JavaMod`); the Mods page's Build builds it.
   - The bundle says what to build it on. The translator pins the commit it was built from (`build.rs`: the
-    checkout's `HEAD`, else `HORIZON_TRANSLATOR_REVISION` or `GITHUB_SHA`) as `[compatibility] horizon_revision`,
-    and writes `horizon-source.toml` beside it: `horizon_repository` (this fork), `mixins_repository` and
-    `mixins_revision` (the horizon-mixins fork with sibling crates). horizon-mixins refuses other keys in the
+    checkout's `HEAD`, else `SUNRISE_TRANSLATOR_REVISION` or `GITHUB_SHA`) as `[compatibility] sunrise_revision`,
+    and writes `sunrise-source.toml` beside it: `sunrise_repository` (this fork), `mixins_repository` and
+    `mixins_revision` (the sunrise-mixins fork with sibling crates). sunrise-mixins refuses other keys in the
     manifest, hence the second file.
   - The launcher reads it (`Bundle::repository`, `mixins_repository`): the build downloads the named repository's
-    archive at the pinned commit, builds horizon-mixins from the named one, refuses mods naming different
+    archive at the pinned commit, builds sunrise-mixins from the named one, refuses mods naming different
     repositories, and completes the archive's hook catalog from its pending fragments as a release's stamp
     would (`complete_catalog`: each missing hook at version 1, with `side`, `neoforge`, `cancellable`). It takes
-    the folders in `horizon-native-mods/` with a `horizon-mixin.toml` as it takes `.hnmod` files (on by their
+    the folders in `sunrise-native-mods/` with a `sunrise-mixin.toml` as it takes `.hnmod` files (on by their
     manifest's id; only sources, manifests and data copied, `content/` left out; Create's bundle is about
     150 MB, past a registry file's 64 MiB), and the Mods page counts them for "Up to date".
   - Two install fixes the launcher run found. A mod whose code makes mobs now installs the translator's content
@@ -8904,7 +8904,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     the game's entities or block entities counts too (`check::code_of`). And a mod declaring Minecraft 1.21 or
     later in its metadata (`JarInfo::minecraft`) is no longer refused as 1.20's for its `loot_tables/` folder.
   - Tests: translator 1 (a bundle pins the checkout's commit, and its source file names the fork, the
-    horizon-mixins fork and a commit of it, read back as TOML); launcher 4 new (the source file read and a
+    sunrise-mixins fork and a commit of it, read back as TOML); launcher 4 new (the source file read and a
     non-repository refused; one repository from the mods or the upstream one, two refused; a catalog completed
     from fragments, a known hook kept; a translated folder taken when on, its content left out, digested as a
     build records it, a stray `build.sh` refused) and a dropped mod jar told from a library jar; port-pack 2
@@ -8914,11 +8914,11 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - Live, a player's path on a scratch launcher home: `install nightly-2026-11-01-c9d474d` (its resources cloned
     from this checkout's prepared ones: the Minecraft folder here has 26.3's json but not its jar), then
     `mods add-java Waddles-neoforge-1.21-0.11.1.jar` (0.2 s: `waddles` and `waddles_translated` on), then
-    `native-build --trust-native-code`: Rust 1.99.1 downloaded, horizon-mixins built from the fork, the fork's
+    `native-build --trust-native-code`: Rust 1.99.1 downloaded, sunrise-mixins built from the fork, the fork's
     source at the pinned `3a905952` downloaded and its catalog completed, the bundle applied and its crates
     checked against the lock, the game compiled (341 crates) and installed as `native-3a90595-184539c1b768`, the
     instance's version: 4 min 32 s in all. That game, started on the instance's folder with no `--dev-mod` (the
-    mods from `horizon-mods.txt`): three `/summon waddles:adelie_penguin` answer "Summoned new Adélie Penguin",
+    mods from `sunrise-mods.txt`): three `/summon waddles:adelie_penguin` answer "Summoned new Adélie Penguin",
     the spawn egg in survival hatches a fourth and leaves 1 of 2, the four stand in their pen drawn with
     Waddles' model and texture. The log has no exception; it says the carried biome modifier (natural spawning)
     is skipped: `MobSpawnSettings$SpawnerData.CODEC` is not read yet.
@@ -8938,7 +8938,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     MCP tool, keeps the Modpacks import and names the translating command. The hint after `add-java` now names the
     instance (`native-build --instance '<id>'`). Strings in the launcher's 10 languages.
   - Tests: launcher 1 new (a jar given an instance of its own gets one named after its mod, its content on in that
-    instance's `horizon-mods.txt`; a second one is "Rubies (2)"; a jar with nothing to use leaves no instance).
+    instance's `sunrise-mods.txt`; a second one is "Rubies (2)"; a jar with nothing to use leaves no instance).
     The launcher's import, i18n, modpacks and native tests and all 68 bin tests pass.
   - Live, the release launcher on the scratch home of Part 130. `instance create "Create test"`, then
     `mods add-java create.jar --instance create-test`: 16 s, `create`, `flywheel`, `ponder` and `create_translated`
@@ -9012,7 +9012,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     sounds, critical and damage particles, a sword's sweep at its own mobs, `damage_dealt`, the weapon's wear,
     exhaustion). Past `native_interact_entity`, `native_mod_entity_interact` is `Player.interactOn`: the entity's
     `interact`, a mob's `mobInteract`, then a mod item's `interactLivingEntity`.
-  - horizon-compat (`entity_hits`, `mobs`): 1.21.1's `Animal.mobInteract`. Its food (`isFood`) in hand, a grown
+  - sunrise-compat (`entity_hits`, `mobs`): 1.21.1's `Animal.mobInteract`. Its food (`isFood`) in hand, a grown
     one on a server eats one (`usePlayerItem`; none from a creative player's stack) and falls in love for 600
     ticks (`setInLove`: `loveCause`, the hearts' event 18 to its players); a baby eats one and grows a tenth of
     the time it has left (`ageUp`); a client's copy answers as vanilla's does (`CONSUME` for a grown one, the
@@ -9046,7 +9046,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
 - [x] 2026-11-08 Part 134: a translated mod's animals breed. Part 133 put Waddles' penguins in love; their
   `BreedGoal`, the one goal of theirs compat didn't model, ran as a plain `Goal` that never starts (read from
   `goals.rs`; not measured live before this change).
-  - horizon-compat `goals`: 1.21.1's `BreedGoal` (`(animal, speed[, partnerClass])`, `MOVE` and `LOOK`). In love
+  - sunrise-compat `goals`: 1.21.1's `BreedGoal` (`(animal, speed[, partnerClass])`, `MOVE` and `LOOK`). In love
     (`isInLove`), it takes the nearest animal of its partner class within eight blocks of its box
     (`getNearbyEntities` with `PARTNER_TARGETING`: not combat, eight blocks, unseen too) that it may mate with
     (`canMate`) and that doesn't panic (`isPanicking`); each tick it looks at it and walks to it, and once its
@@ -9095,7 +9095,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     into 26.3's `natural_mob_spawns` attribute under each type's category; vanilla's own entries keep their
     JSON byte for byte, and a spawner of an unknown type is dropped with a warning. The types come from the
     root's entity table, the translated mods' registries (`Handler::entity_types`) and the entity type tags.
-  - horizon-compat `spawning`: `RegisterSpawnPlacementsEvent` (placement type, heightmap, predicate; `AND`, `OR`,
+  - sunrise-compat `spawning`: `RegisterSpawnPlacementsEvent` (placement type, heightmap, predicate; `AND`, `OR`,
     `REPLACE` merged as `MergedSpawnPredicate`), `SpawnPlacements.checkSpawnRules`, vanilla's predicates mods
     name (`Animal.checkAnimalSpawnRules`, `isBrightEnoughToSpawn`, `Monster.checkMonsterSpawnRules`,
     `isDarkEnoughToSpawn`, `Mob.checkMobSpawnRules`, `checkSurfaceWaterAnimalSpawnRules`), `SpawnerData` (fields
@@ -9130,7 +9130,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     spawn modifier reaches the game's own biome table, through the biome files), the unknown-names test now on
     an unknown entity type, and the game library's 1 (a mod's type reads as the spawner needs it). All 722
     compat, 27 translator, 581 game and 1241 client library tests pass.
-  - In the game (seed 135, one build with Create and Waddles, driven by `horizon-ctl`): chunk generation in the
+  - In the game (seed 135, one build with Create and Waddles, driven by `sunrise-ctl`): chunk generation in the
     snowy plains brought 5 penguins with their chunks, beside 4 rabbits and 45 polar bears (the frozen ocean
     around brings those); right after it all 5 stood on grass in the snowy plains, and in a second run 2 of
     them had already walked onto a frozen river. Then a flat grass field of 14 by 14 chunks, made snowy plains over a deep ocean so no
@@ -9154,7 +9154,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   `install.rs` groups them): 146 groups, 139 with classes, and one of 158 jars (237 MB of classes, about 1.5 GB as
   Rust at Create's ratio), joined by the libraries they share. Its one engine crate would hold the dispatchers of
   all 158 jars, where Create with ten addons already made a 17 MB engine crate whose rustc took about 9 GB alone.
-  - horizon-compat-core `linked` (new): a code part registers its own classes (`Registry`: each `ClassDef` with
+  - sunrise-compat-core `linked` (new): a code part registers its own classes (`Registry`: each `ClassDef` with
     its superclass, interfaces, methods by key, what mixins add to it, reflection, fields, annotations and event
     listeners), its lambdas, the methods mixins add to the game's classes (by owner key, or checked against their
     targets), the game interfaces mixins give the game's classes, and its listeners' options. `Linked::new` joins
@@ -9183,7 +9183,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     registers); translator: the split test on the new links, and 1 new (a crate lists its parts' registries). The
     integration tests that compile the generated code and compare it with the JVM (differential, weave, hook)
     pass. All 722 compat, 12 compat-core and 25 translator unit tests pass.
-  - In the game (the new build with Create and Waddles, a fresh world of seed 136, driven by `horizon-ctl`): a
+  - In the game (the new build with Create and Waddles, a fresh world of seed 136, driven by `sunrise-ctl`): a
     creative motor turns a shaft and a mechanical press at `Speed` 16.0; a survival player puts an iron ingot on the
     depot under it, the press comes down, the depot holds an iron sheet, and an empty hand takes it back. A
     summoned Waddles penguin walked 8.8 blocks by its own goals in 300 ticks, at its 8.0 health. 32 rows of 48
@@ -9236,7 +9236,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     minimised or covered for a player), macOS naps the app: every thread goes to the background band, priority 4
     on the efficiency cores, whatever the server thread asked for (`favour_current`); a power assertion held by
     another process (`caffeinate`) and `taskpolicy -B` don't stop it. Part 136's figures (98 to 102 ms per tick)
-    were taken in that state, after its scenes' first minute. `horizon_threads::serving()` (new) holds an
+    were taken in that state, after its scenes' first minute. `sunrise_threads::serving()` (new) holds an
     `NSProcessInfo` activity (user-initiated, idle system sleep allowed) through the Objective-C runtime; the
     integrated server's thread holds one while it runs a world, which players wait for whether or not its window
     shows (a LAN guest, the window's own client). With it the server thread kept priority 28 to 46 to the end.
@@ -9254,7 +9254,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     each tick, a `/data merge` loaded), the differential and weave tests and all others pass: 724 compat and 25
     translator unit tests. The hook catalog matches the hook points (`catalog_matches_hook_points`'s rules).
   - In the game (the new build with Create and Waddles, a fresh world of seed 136, the scenes on the platform,
-    driven by `horizon-ctl`): a creative motor turns a shaft and a mechanical press at `Speed` 16.0; a survival
+    driven by `sunrise-ctl`): a creative motor turns a shaft and a mechanical press at `Speed` 16.0; a survival
     player puts an iron ingot on the depot under it, and `/data get block` reads the press twice during its
     stroke, a few ticks apart: `Ticks` 2, then 12 (Create counts the stroke without `setChanged`; asked by
     `/data`, the press writes what it holds then). The depot then holds an iron sheet, and an empty hand takes it
@@ -9265,7 +9265,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     name from its object's map (each a hash lookup, often a cache miss), a class's initialisation checked by name
     at each static access, and calls into the API matched by their names.
 - [x] 2026-11-09 Part 138: the calls a mod's tick makes most are answered at once, and a field read copies nothing.
-  Counted first: with `HORIZON_COMPAT_COUNT=1` (new) the runtime counts every call into the API and every virtual
+  Counted first: with `SUNRISE_COMPAT_COUNT=1` (new) the runtime counts every call into the API and every virtual
   call of the translated code by its key, on each thread, and writes the 40 most frequent to the log every 2^24
   calls. On the field of Part 137 (32 rows of 48 of Create's shafts, 1,568 kinetic block entities, `/tick sprint`),
   four keys were 86% of the API's calls, about 3.6 million each of 16.8 million: `BlockEntity.getLevel()`,
@@ -9277,7 +9277,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     in the chain: a block entity's `getLevel()`, `hasLevel()`, `getBlockPos()` and `getBlockState()` (its fields),
     `Map.values()` of Java's own maps (`HashMap`, `LinkedHashMap`, `TreeMap`...: their values in the map's order),
     and `Collection.forEach` of an `ArrayList` (its action takes each element). Any other receiver (a mod's own map
-    class, a queue) goes to the chain as before. Tests (and `HORIZON_COMPAT_CHECK_DISPATCH=1`) check each reading
+    class, a queue) goes to the chain as before. Tests (and `SUNRISE_COMPAT_CHECK_DISPATCH=1`) check each reading
     intrinsic's answer against the chain's at every call, and that no module claims an intrinsic's key before the
     module whose arm it mirrors.
   - A key's way through the API is found once and kept as one `Route` (its intrinsic and the modules that claim
@@ -9303,7 +9303,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     3.12. The bare platform: 0.47 to 0.57 ms. About 25% less per tick: 1.97 → 1.41 µs per kinetic block entity
     and tick.
   - In the game (the new build with Create and Waddles, a fresh world of seed 136, the scenes on the platform,
-    driven by `horizon-ctl`): a creative motor turns a shaft and a mechanical press at `Speed` 16.0; a survival
+    driven by `sunrise-ctl`): a creative motor turns a shaft and a mechanical press at `Speed` 16.0; a survival
     player puts an iron ingot on the depot under it, `/data get block` reads the press during its stroke (`Ticks` 2,
     then 12), the depot then holds an iron sheet, and an empty hand takes it back. Of six Waddles penguins summoned
     on the platform, four walked by their own goals within 300 ticks (with Part 137's build, three of six: a
@@ -9341,13 +9341,13 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     Create's mark themselves unloaded first, so their `setRemoved` keeps their kinetic network as it is, where a
     removed block breaks it and stops what it turned. The game makes them again from their saved data when the
     chunk comes back. A client's level that unloads takes its copies of that dimension with it.
-  - In the game (a fresh world, seed 136, the scenes on the platform of Part 137, driven by `horizon-ctl`):
+  - In the game (a fresh world, seed 136, the scenes on the platform of Part 137, driven by `sunrise-ctl`):
     - One place in two dimensions: a shaft at (0, 102, −4), turned by a creative motor at its west end in the
       Overworld and by one at its east end in the Nether (the other way round). Each read its own speed in its own
       level, 16 in the Overworld and −16 in the Nether, before and after the player went from one to the other.
       Part 138's build read the same in this scene, its one object taking each level's data in turn.
     - The Nether's level, left alone 400 ticks, closed, and its three block entities were let go (with
-      `HORIZON_COMPAT_TRACE`, which now reports it: "chunk [0, -1] of minecraft:the_nether unloaded: its 3 mod block
+      `SUNRISE_COMPAT_TRACE`, which now reports it: "chunk [0, -1] of minecraft:the_nether unloaded: its 3 mod block
       entities let go, 3 held", the three held being the Overworld's). Back in the Nether, the shaft turned at −16
       again, its motor made from its saved data.
     - The Overworld's chunks unloaded as the player went 4,000 blocks away. With the field of Part 137 (1,568 kinetic
@@ -9375,12 +9375,12 @@ Pass `--game-dir`: the game folder defaults to the working directory.
 - [x] 2026-11-09 Part 140: Create's train station opens its screen and assembles a train, whose carriages become
   entities; a trace of the calls a mod makes; components travel whole; the regional difficulty and sneaking a mod
   asks for.
-  - `HORIZON_COMPAT_CALLS=<part of a key>[,<another>...]` (new): each virtual call of the translated code and each
+  - `SUNRISE_COMPAT_CALLS=<part of a key>[,<another>...]` (new): each virtual call of the translated code and each
     call into the API whose key holds one of the parts is written to the log as it starts, with what it is called
     on and with (a number, `null`, a string's text, an enum constant's name, else the object's class), and as it
     returns, with what it gives or throws, each with its thread and its depth (the calls it runs in). The first 64
-    calls of each key on each thread, or `HORIZON_COMPAT_CALLS_MAX`. It shares the one check each call makes with
-    `HORIZON_COMPAT_COUNT` (Part 138), so neither costs anything when off. Where a mod's code turns off the way it
+    calls of each key on each thread, or `SUNRISE_COMPAT_CALLS_MAX`. It shares the one check each call makes with
+    `SUNRISE_COMPAT_COUNT` (Part 138), so neither costs anything when off. Where a mod's code turns off the way it
     takes in the JVM (a screen that doesn't open, an item that isn't used), the calls it made on the way say where.
   - The station: a right click on Create's track station in assembly mode left the game on the world, and nothing
     in the log said why. The trace (`useItemOn,displayScreen,getStation,createEdgePoint,...`) showed the client's
@@ -9418,11 +9418,11 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `Difficulty`'s `getId`, `byId`, `byName`, `getKey`, `getDisplayName`; `Level.getMoonBrightness`.
   - `Entity.isDiscrete()` and `isDescending()` are its `isShiftKeyDown()`, as `isSuppressingBounce()` was: a mob
     sees a sneaking player at 0.8 of its range.
-  - In the game (a fresh world, the platform of Part 137, driven by `horizon-ctl`): a line of track along x at
+  - In the game (a fresh world, the platform of Part 137, driven by `sunrise-ctl`): a line of track along x at
     y 100, two carriages on it (a small bogey, a railway casing and train controls, one facing each way, at x 21
     and x 25), each held together by super glue (a bogey holds blocks only along its axis, as in the JVM), and a
     station beside the track's middle, set once in assembly mode. A click on it opened the "Train Assembly"
-    screen; a click on its train button (`horizon-ctl click-at 220 194`, GUI pixels) sent `StationEditPacket`, and
+    screen; a click on its train button (`sunrise-ctl click-at 220 194`, GUI pixels) sent `StationEditPacket`, and
     the server assembled the train. `/create trains` then listed it: "┬b2bec: Unnamed Train, 2 Wagons", "On Track:
     5d1c2", "Owned by Player00496", "Waiting at: Track Station", "Idle, No Schedule", "In minecraft:overworld near
     [21, 101, 20]". The screen turned into the "Track Station" screen with "Unnamed Train" in its name box.
@@ -9589,11 +9589,11 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   player's own NeoForge 1.21.1 install and translates, with the mods, the game's methods they need. Nothing of
   the game is in this repository or in a release: the code comes from the jars on the player's disk, as a
   launcher's NeoForge install made them.
-  - Until now every game method a mod calls had to be written in `horizon-compat` by hand (8,485 distinct ones
+  - Until now every game method a mod calls had to be written in `sunrise-compat` by hand (8,485 distinct ones
     were left). Most of the game's methods are code over a few things the engine really owns (a level's blocks,
     an entity's place, a registry): with those mapped, the game's own bytecode is the rest.
   - `bundle --game <jar>...` (found by itself where a launcher keeps the install: Minecraft's own, CurseForge's,
-    Prism's, Modrinth's `libraries`, or `HORIZON_NEOFORGE_LIBRARIES`; `--no-game` for none): NeoForge's patched
+    Prism's, Modrinth's `libraries`, or `SUNRISE_NEOFORGE_LIBRARIES`; `--no-game` for none): NeoForge's patched
     classes, the game's (`client-1.21.1-*-srg.jar`), NeoForge's own. Two ways in:
     - A class the runtime doesn't model (its name, or its package as a family, appears nowhere in the
       runtime's source or the translator's; listed when the translator is built, `NAMED_CLASSES`) is a library
@@ -9692,7 +9692,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     class count. The whole pack then builds at three jobs in 5,252 s with no growth of swap (six jobs had
     taken 15 GB of it and were killed). The differential test cuts its fixture's blocks at 600 bytes.
   - The runtime in two crates: the core (`runtime`, what the generated code calls) and the API mapping
-    (`mapping`, all of horizon-compat's modules). The mods' code crates depend on the core only and reach the
+    (`mapping`, all of sunrise-compat's modules). The mods' code crates depend on the core only and reach the
     mapping through the functions `install()` hands it, so a change to the mapping builds again the mapping,
     the engine and the client, and none of the 560 code crates. Built once this way (4,124 s at four jobs,
     exit 0); what a mapping-only rebuild then costs is not measured yet.
@@ -9952,7 +9952,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     matrices of each kind multiplied with each other, inverses, projections, a matrix stack) on a JVM
     with the install's jar and translated: all 25 results match bit for bit.
   - `Math.sin`, `cos`, `tan`, `exp`, `log`, `pow`, `atan2` and their kin answer as HotSpot rounds them on
-    the machine (`jmath`: Horizon's own port, carried into the runtime, with `libm` at Horizon's pin).
+    the machine (`jmath`: Sunrise's own port, carried into the runtime, with `libm` at Sunrise's pin).
     They were the platform's libm, which differs in the last bit for some arguments: 2 of the 25 JOML
     results, both in `double`s, did not match before.
   - `Boolean.valueOf(String)` gave back the text, so `booleanValue()` of it was false whatever the text
@@ -10148,7 +10148,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - A mod's own resource files while it is constructed: Sophisticated Backpacks reads its models
     through its class loader (`assets/<mod>/models/...`) before any game is there to ask. Such a
     file is now found in the mods' content folders (the ones the game is started with and those in
-    its `horizon-mods` folder), where the translator put the jar's files as they were.
+    its `sunrise-mods` folder), where the translator put the jar's files as they were.
   - `BuiltInLootTables` is the game's own code again: one arm of the runtime named it, which kept
     its constants (`SIMPLE_DUNGEON`...) from being taken from the player's install.
   - Whether a class is an enum is asked of the API once for each class, and never for a mod's own
@@ -10158,7 +10158,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - Tests: 786 compat, 16 compat-core, 31 translator; the differential tests.
 - [x] 2026-11-10 Part 165: sixteen arrays of block sprites. Launch 10 stopped where the window's
   renderer is made: the pack has 23,177 block textures, and the terrain's shaders bind 8 arrays of
-  2048 layers (16,384). A change to Horizon's own renderer (`horizon-client-render`), not to the
+  2048 layers (16,384). A change to Sunrise's own renderer (`sunrise-client-render`), not to the
   translator.
   - A game whose sprites fill more than eight arrays binds sixteen: 32,768 layers, which is every
     layer a vertex can name (15 bits). The shaders' text gets the eight more declarations and the
@@ -10273,8 +10273,8 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     through a stack trace for their caller. Answered with stand-ins, one such loop made 21.7
     million unmapped calls before it was stopped, and was started again at every level tick.
     What nothing maps still answers a stand-in the code goes on with, and an unmapped constant
-    is such a stand-in now, not `null`. `HORIZON_COMPAT_NULL_CALLS=stand-in` and
-    `HORIZON_COMPAT_ARRAY_BOUNDS=stand-in` give the old answers. The differential test has a
+    is such a stand-in now, not `null`. `SUNRISE_COMPAT_NULL_CALLS=stand-in` and
+    `SUNRISE_COMPAT_ARRAY_BOUNDS=stand-in` give the old answers. The differential test has a
     case for them, compared with the JVM.
   - An object written into a string is asked its own `toString()`: a formatting code is its
     control sequence (`"" + ChatFormatting.DARK_RED` printed `DARK_RED`: a mod's line on the
@@ -10541,7 +10541,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - A reflective call that finds no code says which method it was, once for each, when
     tracing: `Method.invoke` alone was the miss until now (69 of the pack's jars call it; a
     mod's static method has no code to find yet).
-  - `HORIZON_COMPAT_CENSUS` counts the heap by class (objects, and about the bytes they and
+  - `SUNRISE_COMPAT_CENSUS` counts the heap by class (objects, and about the bytes they and
     their data take): all of it once the mods have registered, and around the collection
     after each reload listener, so what one listener leaves as garbage is seen by kind before
     the collector is taught anything more.
@@ -10593,9 +10593,9 @@ Pass `--game-dir`: the game folder defaults to the working directory.
   - What this does not reach yet: garbage of the turns of a loop the runtime itself runs
     (`Map.forEach` and the like), each turn too small to be collected for itself, waits for
     the loop's end, since what the loop holds meanwhile is told of nowhere.
-  - `HORIZON_COMPAT_GC=off` or `exit` (no stack reading) switch it; with
-    `HORIZON_COMPAT_GC_CHECK` what it frees stays marked and a call that is handed such an
-    object says so; `HORIZON_COMPAT_GC_MIN=<n>` collects every n objects. The translated
+  - `SUNRISE_COMPAT_GC=off` or `exit` (no stack reading) switch it; with
+    `SUNRISE_COMPAT_GC_CHECK` what it frees stays marked and a call that is handed such an
+    object says so; `SUNRISE_COMPAT_GC_MIN=<n>` collects every n objects. The translated
     fixtures (differential, weave, Gson, JOML, the hook) run each case as an entry and pass
     with a collection at every chance (n = 1), checked and not: the differential one alone
     then collects 2,305 times inside calls and 831 times at their ends, and its answers are
@@ -10745,7 +10745,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     GuideME and Ars Nouveau), a pool's counts and queue, `ForkJoinPool`, a mod's lock on
     `AbstractQueuedSynchronizer` (it asks the mod's class whether it may, and queues nobody)
     and `StampedLock`, whose stamps are always good.
-  - With `HORIZON_COMPAT_PROFILE` set, each thread tells every twenty seconds which of the
+  - With `SUNRISE_COMPAT_PROFILE` set, each thread tells every twenty seconds which of the
     game's hooks and which listeners cost it most, in time and in objects made: launch 19
     ticks the server once in 270 ms, and something in each tick makes 516,000 objects.
   - 71 parts of three cases compared with the JVM in the fixture (`atomics`,
@@ -10812,7 +10812,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     creative motor set beside a shaft turns it: `/data get block` shows the shaft at
     `Speed: -16.0f` with the motor as its `Source` and a kinetic network of 2, and the
     motor is drawn in the world. Create's rotation works in the whole pack.
-  - But the server made 43 ticks in 20 s. With `HORIZON_COMPAT_PROFILE` each thread says
+  - But the server made 43 ticks in 20 s. With `SUNRISE_COMPAT_PROFILE` each thread says
     where its time goes, and both the server's and the window's were in the mods' hooks all
     of it. Two listeners had nearly all: Waves' `handleWaves` took 312 ms of every player
     tick on the server and 457 ms of every client tick, and Structurize's `onWorldTick`
@@ -10911,7 +10911,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     rails, double plants, vines, skulls. The defaults are the constructors' own too: a
     campfire is lit, a coral fan in water, an end rod up, where a rule of thumb gave false
     and north.
-  - With `HORIZON_COMPAT_PROFILE` each thread tells its heap by class with its costs. The
+  - With `SUNRISE_COMPAT_PROFILE` each thread tells its heap by class with its costs. The
     game's footprint peaked at 28 GB in launch 21, 21 GB of it compressed, as the world
     opened; 14 GB in the world. An object's fields are a hash map each, which is where to
     look first.
@@ -11054,7 +11054,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     log passes 400 MB.
   - The pack ran without its mods' data. The translator's content mod has a mod's look and
     the blocks its code declares; its recipes, loot tables, tags and worldgen come from the
-    jar's carry-over, which `horizon-port-pack install` merges in, and the scratch pack
+    jar's carry-over, which `sunrise-port-pack install` merges in, and the scratch pack
     skipped that step since the first whole-pack launch. The game had vanilla's 1,669
     recipes and nothing else: no pressing recipe for the press, "Loaded 0 curio slots".
     `packdata.sh` does the merge for the scratch pack: 367 jars carried over in 18 s, 80,298
@@ -11064,7 +11064,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     `packround.sh` now merges after every build. The merge takes a mod's additions to
     other mods' tags (its rings in Curios' `ring`), where it took vanilla's and `c` only.
     And a bundle made by hand gets its jar's data with one command:
-    `horizon-port-pack data <jar> <content mod>` (Create's jar: 4,030 files, 1,884 recipes).
+    `sunrise-port-pack data <jar> <content mod>` (Create's jar: 4,030 files, 1,884 recipes).
   - A registered block's state is one object however it is named: by the block's bare name,
     as `defaultBlockState()` gives it, spelled in part or in full, reached by `setValue`,
     listed by `getPossibleStates()`. A mod keeps what it knows of a state on that object
@@ -11086,7 +11086,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     Windows; Easy Anvils, Easy Magic, Visual Workbench) makes a twin of each block of a kind,
     has the block's item place the twin, and builds the twin's look out of vanilla's unbaked
     models, which the runtime does not have. Posted (launch 26, and
-    `HORIZON_COMPAT_MODIFY_REGISTRIES=1`), the twins are blocks nothing draws: 113 of them
+    `SUNRISE_COMPAT_MODIFY_REGISTRIES=1`), the twins are blocks nothing draws: 113 of them
     for Macaw's 180 fences, each with 512 states, and the mod's model step failed once for
     every state (333,336 times in the pack, until the runaway limit stopped it after 24 s).
     The pack has 675,537 block states of the 1,048,576 a world can hold.
@@ -11320,7 +11320,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     with the mods' and a tag its loaded members: Sable's 48 "Unknown tag" and Lootr's 14
     "Tag Error" are gone. The tags that hold an entry (`Holder.tags()`, `ItemStack.getTags()`,
     `BlockState.getTags()`, 18 and 15 of the pack's mods) are asked through the same door, in
-    a form of Horizon's own. No change to the runtime's core, so no crate of the mods' code
+    a form of Sunrise's own. No change to the runtime's core, so no crate of the mods' code
     was built again.
   - Java's and Guava's collections, as launch 32 asked: `Collections.min`, `max`,
     `disjoint`; `Iterables.concat`, `Streams.stream` and `concat`, `Iterators.filter`,
@@ -11390,14 +11390,14 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     lines (launch 32: 163 uncaught).
   - Tests: 911 in the runtime, 23 in its core, 40 in the translator, the fixtures beside the
     JVM.
-- [x] 2026-11-13 Part 194: onto upstream's Horizon of 2026-11-13.
+- [x] 2026-11-13 Part 194: onto upstream's Sunrise of 2026-11-13.
   - Upstream had moved 16,781 commits past the commit this branch forked from (2026-11-01),
     and the translator stood on a base nobody else ran any more. What changed there, as far
     as a translator meets it: 434 hook points (108 at the fork), 157 of them named after a
     NeoForge event; a typed mod API generated at build time from the hook catalog
-    (`horizon-mod-api-gen`: a `Hooks` trait, a `Host`, mods linked into the executable);
+    (`sunrise-mod-api-gen`: a `Hooks` trait, a `Host`, mods linked into the executable);
     `game.rs` split over some 580 files and new crates under and over it (the layers);
-    `horizon-port-pack events`, which counts a pack's NeoForge listeners against the catalog.
+    `sunrise-port-pack events`, which counts a pack's NeoForge listeners against the catalog.
     Upstream's own position on Java mods has not changed: they are not run, and "Convert to
     Rust" is on its roadmap, not started.
   - Measured on this pack with upstream's own tool: 367 mods, 288 of which listen to NeoForge
@@ -11430,8 +11430,8 @@ Pass `--game-dir`: the game folder defaults to the working directory.
       by one, so that one refused declaration costs that block alone. The runtime writes
       shapes as upstream reads them (`default` alone; `property` and `values`; `properties`
       and `values` by their values).
-    - horizon-mixins: the fork merged with the revision upstream's launcher pins.
-    - A mod's data: upstream's `horizon-port-pack check` now sets aside the recipes a content
+    - sunrise-mixins: the fork merged with the revision upstream's launcher pins.
+    - A mod's data: upstream's `sunrise-port-pack check` now sets aside the recipes a content
       port cannot use (those of the mod's own types and of types the game doesn't have, and
       those for blocks the port leaves out: 488 of Create's 1,884). A translated mod has its
       code for them, so `install::merge_data` takes the mod's own data back from what was set
@@ -11468,33 +11468,33 @@ Pass `--game-dir`: the game folder defaults to the working directory.
       now: any namespace's atlas is read, a source of a kind the game doesn't read is left out
       with a warning, and upstream's `merge_atlas` writes each atlas once.
     - Two tests of this branch used the scratch folder of a test of upstream's
-      (`horizon-mod-atlas-<pid>`, `horizon-mod-copy-<pid>`): run in one process, each deleted
+      (`sunrise-mod-atlas-<pid>`, `sunrise-mod-copy-<pid>`): run in one process, each deleted
       the other's files. A test of `LivingDamageEvent`'s hooks set the process-wide hook that
       upstream's own test of the same hooks sets; upstream's covers it, mine is gone. A block's
       shapes in a test still had this branch's old form (a list; upstream's is `default` or
       values by state).
-    - `horizon-port-pack`: a tag for a mod that is not in the pack is carried here as any tag
+    - `sunrise-port-pack`: a tag for a mod that is not in the pack is carried here as any tag
       addition is (upstream sets it aside); the namespace is still not claimed, which is what
       upstream's test is about, and the test now says both.
     - `native_hooks.rs` is formatted as `cargo fmt` formats it: the generator of the typed API
       writes the file back through rustfmt when it fills a hook, and its test compares the
       result with the file.
   - The launcher (a workspace of its own, not compiled since the merge) builds on the new
-    base. A translated bundle is a folder with a `horizon-mixin.toml` that pins the fork's
+    base. A translated bundle is a folder with a `sunrise-mixin.toml` that pins the fork's
     commit and names no hook points' version, so upstream's new check of a pin against the
     catalog of its revision (`with_hooks`) does not concern it; the hook points' version and
     the commit's date are asked of the repository the bundle names. A downloaded source gets
     its pending hook points stamped into its catalog with everything their fragments say of
     them (`mod_api` too), and the fragments keep their texts alone, as after a release: the
-    game's build script reads both and refuses a name it finds in both. horizon-mixins reads
+    game's build script reads both and refuses a name it finds in both. sunrise-mixins reads
     the catalog only, so without the stamp no hook point added since the last release, this
     branch's or upstream's 103, could be injected at. Upstream now ships the launcher in 86
     languages (10 at the fork); the six sentences of the translation flow are in the ten the
     fork had and in English in the others, and the sentence about a Java modpack being
     imported on the Modpacks page, which the launcher no longer says, is gone from all.
-  - Tests on the new base: horizon-world 510, horizon-items 130, horizon-assets 54,
-    horizon-mods 46, horizon-port-pack 168, horizon-mod-api-gen 19 (with a rustfmt on the
-    path), horizon-client-render 2,268, horizon-client-lib 2,829, the gameplay library 1,430
+  - Tests on the new base: sunrise-world 510, sunrise-items 130, sunrise-assets 54,
+    sunrise-mods 46, sunrise-port-pack 168, sunrise-mod-api-gen 19 (with a rustfmt on the
+    path), sunrise-client-render 2,268, sunrise-client-lib 2,829, the gameplay library 1,430
     (644 more need prepared resources), the runtime 911 and 23, the translator's own, the
     launcher 680 of 681. The one that fails, `an_app_bundle_updates_in_place`, copies
     `/usr/bin/true`, signs the copy and runs it, and this machine kills a re-signed copy of a
@@ -11508,12 +11508,12 @@ Pass `--game-dir`: the game folder defaults to the working directory.
 - [x] 2026-11-13 Part 195: the launcher's path on the new base, what a 1.21.1 model names of the game that 26.3
   dropped, and events of NeoForge's made by their own code.
   - The launcher's whole path, run on the new base, was broken in three places before it reached the compiler.
-    - The bundles named the horizon-mixins fork's commit from before its merge with the revision upstream's
+    - The bundles named the sunrise-mixins fork's commit from before its merge with the revision upstream's
       launcher pins; they name the merged one, the one the pack's rounds are applied with.
     - Upstream's build now tries the installed version's own commit first and moves to the mods' pin only for a
       mod it left out there. A translated mod's hook points are in the fork it names alone, and the fork may not
-      even have that commit: its build starts on the commit it pins (`starts_on_pin`). A mod of Horizon's own
-      repository tries the base first as before, and the player's Rebuild on Horizon stays on the base.
+      even have that commit: its build starts on the commit it pins (`starts_on_pin`). A mod of Sunrise's own
+      repository tries the base first as before, and the player's Rebuild on Sunrise stays on the base.
     - `native-build` stopped at once: "waddles_translated: ids.txt is not a source a native mod may carry." The
       translator keeps the ids it gave a mod's classes beside the bundle, for the next translation into the
       folder (since Part 150, after the launcher was last run); the launcher took the file for one of the build
@@ -11521,7 +11521,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     - Then, on a scratch launcher home: Nightly 2026-11-13 installed (its resources cloned from this checkout's
       prepared ones: the Minecraft folder here has 26.3's json but not its jar), `mods add-java
       Waddles-neoforge-1.21-0.11.1.jar` (0.1 s), `native-build --trust-native-code`: Rust 1.99.1 downloaded, the
-      fork's source at the pinned `9ab76b0` downloaded and its catalog completed, horizon-mixins built from the
+      fork's source at the pinned `9ab76b0` downloaded and its catalog completed, sunrise-mixins built from the
       merged fork, the bundle applied, 468 crates compiled, installed as `native-9ab76b0-d52162251ce6` and
       selected, 3 min 48 s in all (4 min 32 s and 341 crates on the old base). That game, started on the
       instance's folder: three `/summon waddles:adelie_penguin` answer "Summoned new Adélie Penguin", and the
@@ -11601,8 +11601,8 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     instead of once), 771 unmapped lines, the mods' own errors 508 lines of 480 kinds.
   - Tests: runtime 914 and 23 (3 new: an event made by its own code and heard above it, the named classes
     handing back what they were handed, who plays); translator 41 (1 new: the game's dropped files) with game
-    code 9 (2 new), differential, gson, hook, joml, weave; port-pack 169 (1 new); horizon-mods 46;
-    horizon-client-lib mod_content 61 (1 new); the API generator 19; launcher native_mods 108 (2 new).
+    code 9 (2 new), differential, gson, hook, joml, weave; port-pack 169 (1 new); sunrise-mods 46;
+    sunrise-client-lib mod_content 61 (1 new); the API generator 19; launcher native_mods 108 (2 new).
   - Not done yet: 69 of the pack's events that have a hook point are still posted by nobody (338 listeners).
     The screens' and the renderers' events lead them (they need the game's screens and renderers as objects a
     mod can hold); `EntityTickEvent` (11 and 9 mods) waits for a measurement of what a listener at every
@@ -11621,9 +11621,9 @@ Pass `--game-dir`: the game folder defaults to the working directory.
     - A thread of the mods' is a thread of the machine's with a stack of its own (64 MB), and still only one
       thread runs a runtime at a time. The game's thread lends its runtime, with the game it is in, at a tick's
       end and between two frames (`mod_threads::lend`): 3 ms every 10 ms at most while some thread has work
-      (`HORIZON_COMPAT_THREAD_MS`, `HORIZON_COMPAT_THREAD_EVERY_MS`), nothing while they all wait. The thread
+      (`SUNRISE_COMPAT_THREAD_MS`, `SUNRISE_COMPAT_THREAD_EVERY_MS`), nothing while they all wait. The thread
       that takes it runs until it waits for something, until its slice is over, or until its body ends
-      (`horizon-compat-core/src/threads.rs`: a baton under one mutex, `run_threads`, `thread_wait`,
+      (`sunrise-compat-core/src/threads.rs`: a baton under one mutex, `run_threads`, `thread_wait`,
       `thread_wake`, `slice_point` in the call trampoline, once in 64 calls).
     - What a piece of code is in the middle of goes with its thread: the exception being thrown, the calls from
       the runtime into the mods' code in progress, what the collector keeps for them, the count of unmapped
@@ -11839,7 +11839,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
       `native-build --instance A --trust-native-code`. Tried on a scratch launcher home with no game
       installed: Waddles is translated and turned on, then the command says "No version is installed yet",
       as `native-build` does there.
-    - `upgrade::feature_file` of horizon-port-pack had lost its only caller in the same merge (upstream's
+    - `upgrade::feature_file` of sunrise-port-pack had lost its only caller in the same merge (upstream's
       `worldgen::features` does that work); the file is upstream's again.
   - Tests: core 32, runtime 930, the translator's suites plain and under collector stress. The launcher's
     binary 121; its library 684, and one that fails on this machine for a reason no change here reaches
@@ -11905,7 +11905,7 @@ Pass `--game-dir`: the game folder defaults to the working directory.
       first now.
 - [ ] Next: standalone harness (`scratchpad/harness`: links only the engine) checks Create registers its blocks and
   block entities at runtime; then the kinetic test in game (creative motor + shafts, read Speed).
-- Note: the horizon-ctl socket path must be short (SUN_LEN), so use `mktemp -d /tmp/hz.XXXX` for it.
+- Note: the sunrise-ctl socket path must be short (SUN_LEN), so use `mktemp -d /tmp/hz.XXXX` for it.
 - Disk: a game build with Create's engine under `--profile fast` (incremental) filled ~100 GB across a few target dirs and
   stopped the session (ENOSPC). Build it with `CARGO_INCREMENTAL=0 CARGO_PROFILE_FAST_INCREMENTAL=false
   CARGO_PROFILE_FAST_DEBUG=0`, keep one target dir for it, and delete stage/target dirs you no longer need.

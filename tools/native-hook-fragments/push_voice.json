@@ -3,7 +3,7 @@
   "helpers": [
     {
       "name": "push_voice",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_push_voice"
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_push_voice"
     }
   ],
   "rust_summary": "a mod's own mono audio, queued per source and mixed with the game's sounds (`native_push_voice`).",

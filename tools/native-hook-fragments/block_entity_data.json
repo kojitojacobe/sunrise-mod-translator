@@ -2,7 +2,7 @@
   "hooks": [
     {
       "name": "block_entity_data",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_block_entity_data",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_block_entity_data",
       "side": "client",
       "mod_api": false
     }

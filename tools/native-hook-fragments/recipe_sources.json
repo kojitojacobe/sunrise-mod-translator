@@ -2,7 +2,7 @@
   "hooks": [
     {
       "name": "recipe_sources",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_recipe_sources",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_recipe_sources",
       "neoforge": "none (JEI's IRecipeTransferHandler with extra source slots, as Tinkers' Construct's crafting station takes from adjacent inventories)",
       "side": "server",
       "mod_api": {

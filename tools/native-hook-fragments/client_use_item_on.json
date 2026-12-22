@@ -2,7 +2,7 @@
   "hooks": [
     {
       "name": "client_use_item_on",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_client_use_item_on",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_client_use_item_on",
       "neoforge": "PlayerInteractEvent.RightClickBlock",
       "side": "client",
       "cancellable": true,

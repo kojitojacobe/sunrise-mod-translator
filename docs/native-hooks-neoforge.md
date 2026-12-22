@@ -3,7 +3,7 @@
 Status: proposal, in use for new hooks: they take the names, sides and catalog fields below. Checked against `native-hooks.json` on main
 (427 hooks, `NATIVE_HOOKS_API` 409) on 5 November 2026.
 
-Native mods hook empty functions in `crates/horizon-client/src/game/native_hooks.rs`, listed by name in
+Native mods hook empty functions in `crates/sunrise-client/src/game/native_hooks.rs`, listed by name in
 `native-hooks.json` ([native-mods.md](native-mods.md)). So far each hook was designed on its own, and open PRs
 number their API versions over each other. This proposes one
 reference for every new hook point: the NeoForge 26.3 event that does the same thing.
@@ -13,25 +13,25 @@ Why NeoForge:
 - Its events already answer the questions each of our hooks asks again: where exactly it fires, on which side,
   what it can cancel, what it is handed.
 - Mod authors know them. A Java mod's `@SubscribeEvent` methods map to hook names, which helps porting by
-  hand. `horizon-port-pack events` lists a mod's listeners with the hooks for each ([modpacks.md](modpacks.md)),
+  hand. `sunrise-port-pack events` lists a mod's listeners with the hooks for each ([modpacks.md](modpacks.md)),
   for a human to review; it doesn't translate them.
 
 What we take is event names and their documented contracts, from NeoForge's public user documentation
 (<https://docs.neoforged.net/>), each claim below citing the page it comes from. Where a hook fires is decided
-from vanilla 26.3's own methods, and the hooks stay Horizon's own Rust.
+from vanilla 26.3's own methods, and the hooks stay Sunrise's own Rust.
 
 ## Rules
 
 1. **Name.** A hook with a NeoForge counterpart takes the event's name in snake case, its nested class
    included: `ServerTickEvent.Pre` → `server_tick_pre`, function `native_server_tick_pre`;
    `PlayerInteractEvent.RightClickBlock` → `right_click_block`. A hook with no counterpart (the minimap, the
-   mods list, the item panel) keeps a Horizon name.
-2. **Firing point.** It fires in Horizon's port of the vanilla method where the documented event happens
+   mods list, the item panel) keeps a Sunrise name.
+2. **Firing point.** It fires in Sunrise's port of the vanilla method where the documented event happens
    (the tick starts, a block is broken), at the point vanilla's own steps make that true. The catalog names the vanilla method, so a
    reviewer can check it with `tools/rea_vanilla.py`.
 3. **Side.** NeoForge documents that "some events are only fired on one side"
    ([Events](https://docs.neoforged.net/docs/concepts/events/), "Sided Events"); the rest fire on whichever
-   side runs the method. Horizon has one binary with several
+   side runs the method. Sunrise has one binary with several
    `Game`s (the window, the server thread, a dedicated server), so each hook says its side:
    - `server`: the server's `Game` (single player's server thread, LAN host, dedicated).
    - `client`: the window's `Game`.
@@ -59,14 +59,14 @@ Each `native-hooks.json` entry gains three optional fields:
 {
   "name": "server_tick_pre",
   "version": 1,
-  "target": "horizon_client::game::native_hooks::Game<'_>::native_server_tick_pre",
+  "target": "sunrise_client::game::native_hooks::Game<'_>::native_server_tick_pre",
   "neoforge": "ServerTickEvent.Pre",
   "side": "server",
   "cancellable": false
 }
 ```
 
-`neoforge` is absent for Horizon-only hooks. horizon-mixins ignores fields it doesn't know, so this needs no
+`neoforge` is absent for Sunrise-only hooks. sunrise-mixins ignores fields it doesn't know, so this needs no
 tool change; the launcher and the docs can list them.
 
 ## The hooks we have
@@ -107,7 +107,7 @@ names): `left_click_block`, `use_item` (`RightClickItem`), `interact_entity` (`E
 Hoppers, comparators and other mods should not read a fixed `slots` field. NeoForge's documentation lists
 `Capabilities.Item.BLOCK` ("automation-accessible inventory of a block") with `ResourceHandler<ItemResource>`,
 and `Capabilities.Energy.BLOCK` with `EnergyHandler`
-([Capabilities](https://docs.neoforged.net/docs/inventories/capabilities/)). A Horizon
+([Capabilities](https://docs.neoforged.net/docs/inventories/capabilities/)). A Sunrise
 `block_capability(pos, kind, side, out)` hook could fill an out parameter with a handler object, so new kinds
 (fluids, energy) are new kinds, not new fields on a struct, and older mods keep compiling. So far main has one
 hook per kind instead: `block_entity_energy` (`Capabilities.Energy.BLOCK`), `item_container`

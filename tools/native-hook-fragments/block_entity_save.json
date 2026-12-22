@@ -2,7 +2,7 @@
   "hooks": [
     {
       "name": "block_entity_save",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_block_entity_save",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_block_entity_save",
       "mod_api": false
     }
   ],

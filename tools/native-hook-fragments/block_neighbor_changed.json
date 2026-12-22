@@ -2,7 +2,7 @@
   "hooks": [
     {
       "name": "block_neighbor_changed",
-      "target": "horizon_client::game::native_hooks::GameLevel<'_>::native_block_neighbor_changed",
+      "target": "sunrise_client::game::native_hooks::GameLevel<'_>::native_block_neighbor_changed",
       "neoforge": "BlockBehaviour.neighborChanged",
       "side": "server",
       "cancellable": false,

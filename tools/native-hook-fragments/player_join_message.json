@@ -2,7 +2,7 @@
   "hooks": [
     {
       "name": "player_join_message",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_player_join_message",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_player_join_message",
       "side": "server",
       "cancellable": false,
       "mod_api": {

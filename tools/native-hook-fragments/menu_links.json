@@ -2,7 +2,7 @@
   "hooks": [
     {
       "name": "menu_links",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_menu_links",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_menu_links",
       "neoforge": "none (a Java menu adds Slots over another block's IItemHandler, as Tinkers' Construct's crafting station shows the chest beside it)",
       "side": "server",
       "mod_api": {

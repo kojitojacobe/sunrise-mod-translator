@@ -2,7 +2,7 @@
   "hooks": [
     {
       "name": "player_physical_trigger",
-      "target": "horizon_client::game::native_hooks::GameLevel<'_>::native_player_physical_trigger",
+      "target": "sunrise_client::game::native_hooks::GameLevel<'_>::native_player_physical_trigger",
       "neoforge": "none (Bukkit's PlayerInteractEvent with Action.PHYSICAL)",
       "side": "server",
       "cancellable": true,

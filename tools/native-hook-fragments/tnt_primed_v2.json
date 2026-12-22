@@ -2,7 +2,7 @@
   "hooks": [
     {
       "name": "tnt_primed_v2",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_tnt_primed_v2",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_tnt_primed_v2",
       "side": "server",
       "cancellable": true,
       "mod_api": {

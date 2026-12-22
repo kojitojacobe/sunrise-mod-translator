@@ -14,8 +14,8 @@ the run to docs/translator/progress.json, and the newest run's per-jar numbers a
 `<!-- /progress -->` after it in .github/README.md and .github/README.ru.md.
 
 The totals leave out the datagen-only APIs (data providers, model generators, GatherDataEvent): a
-player's game never runs them. The figures embed subsets of Horizon's own fonts
-(crates/horizon-theme/fonts, SIL OFL 1.1) when fontTools is installed, and name them otherwise.
+player's game never runs them. The figures embed subsets of Sunrise's own fonts
+(crates/sunrise-theme/fonts, SIL OFL 1.1) when fontTools is installed, and name them otherwise.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DATA = ROOT / "docs" / "translator" / "progress.json"
 FIGURES = ROOT / "docs" / "translator"
 READMES = {"en": ROOT / ".github" / "README.md", "ru": ROOT / ".github" / "README.ru.md"}
-FONT_DIR = ROOT / "crates" / "horizon-theme" / "fonts"
+FONT_DIR = ROOT / "crates" / "sunrise-theme" / "fonts"
 
 MAPPED = re.compile(r"mapped: (\d+) of (\d+) API methods \([\d.]+%\), (\d+) of (\d+) class uses")
 MISSING = re.compile(r"^\s*missing\s+(\d+) (\S+)")
@@ -49,7 +49,7 @@ DATAGEN = (
     "net/neoforged/neoforge/common/data/",
     "net/neoforged/neoforge/client/model/generators/",
 )
-# LWJGL is the window and the GPU under the game: Horizon draws with wgpu instead, so its calls are
+# LWJGL is the window and the GPU under the game: Sunrise draws with wgpu instead, so its calls are
 # counted but left out of the gap lists.
 UNLISTED_LIBS = ("org/lwjgl/",)
 CREATE = "create-1.21.1-"
@@ -242,7 +242,7 @@ def long_date(date, lang):
 WORDS = {
     "en": {
         "title": "Universal Mod Translator",
-        "subtitle": "NeoForge 1.21.1 mods and modpacks, rebuilt as native Rust for Horizon",
+        "subtitle": "NeoForge 1.21.1 mods and modpacks, rebuilt as native Rust for Sunrise",
         "uses": "call sites answered",
         "methods": "API methods answered",
         "pack": "All {n} jars of the pack",
@@ -258,18 +258,18 @@ WORDS = {
             ("Read", ["A mod's classes and", "bytecode, with the", "jars it bundles"], "class.rs · insn.rs"),
             ("Weave", ["Mixins join their", "targets: other mods'", "classes and the game's"], "weave.rs"),
             ("Translate", ["Every opcode to Rust:", "lambdas, exceptions,", "records, switches"], "codegen.rs"),
-            ("Answer", ["Game, NeoForge and", "Java library calls,", "answered natively"], "horizon-compat"),
-            ("Build", ["Bundled into Horizon's", "tree and compiled", "with Cargo"], "bundle.rs · horizon-mixins"),
+            ("Answer", ["Game, NeoForge and", "Java library calls,", "answered natively"], "sunrise-compat"),
+            ("Build", ["Bundled into Sunrise's", "tree and compiled", "with Cargo"], "bundle.rs · sunrise-mixins"),
         ],
         "input": "mod jars",
-        "output": "Horizon",
+        "output": "Sunrise",
         "no_jvm": "No JVM at any step: what runs in the game is Rust.",
         "alt_progress": "Coverage over {n} runs: call sites answered rose from {u0} to {u1}, API methods from {m0} to {m1}; Create's call sites from {c0} to {c1}.",
         "alt_jars": "Of {n} jars, {full} have every game call answered and {high} at least 95%.",
     },
     "ru": {
         "title": "Universal Mod Translator",
-        "subtitle": "Моды и модпаки NeoForge 1.21.1, пересобранные в нативный Rust для Horizon",
+        "subtitle": "Моды и модпаки NeoForge 1.21.1, пересобранные в нативный Rust для Sunrise",
         "uses": "отвеченные вызовы",
         "methods": "отвеченные методы API",
         "pack": "Все {n} джаров пака",
@@ -286,11 +286,11 @@ WORDS = {
             ("Чтение", ["Классы и байткод", "мода и вложенных", "в него джаров"], "class.rs · insn.rs"),
             ("Вплетение", ["Миксины встают", "в свои цели: классы", "других модов и игры"], "weave.rs"),
             ("Перевод", ["Каждый опкод в Rust:", "лямбды, исключения,", "записи, switch"], "codegen.rs"),
-            ("Ответ", ["Rust отвечает", "на вызовы игры,", "NeoForge и Java"], "horizon-compat"),
-            ("Сборка", ["Бандл встаёт", "в дерево Horizon", "и собирается Cargo"], "bundle.rs · horizon-mixins"),
+            ("Ответ", ["Rust отвечает", "на вызовы игры,", "NeoForge и Java"], "sunrise-compat"),
+            ("Сборка", ["Бандл встаёт", "в дерево Sunrise", "и собирается Cargo"], "bundle.rs · sunrise-mixins"),
         ],
         "input": "джары модов",
-        "output": "Horizon",
+        "output": "Sunrise",
         "no_jvm": "Ни на одном шаге нет JVM: в игре работает Rust.",
         "alt_progress": "Покрытие за {n} прогонов: доля отвеченных вызовов выросла с {u0} до {u1}, методов API с {m0} до {m1}; у Create вызовов с {c0} до {c1}.",
         "alt_jars": "Из {n} джаров у {full} отвечены все вызовы игры, у {high} не меньше 95 %.",
@@ -299,7 +299,7 @@ WORDS = {
 
 
 # ---------------------------------------------------------------------------------------------
-# Themes: Horizon's tokens (crates/horizon-theme): the night sky and dawn of the launcher's Night look
+# Themes: Sunrise's tokens (crates/sunrise-theme): the night sky and dawn of the launcher's Night look
 # for the masthead, its ink, rules and violet for the figures, which sit on GitHub's own ground.
 
 LIGHT = {
@@ -318,7 +318,7 @@ THEMES = {"light": LIGHT, "dark": DARK}
 
 
 def over(top, alpha, under):
-    """`top` over `under` at `alpha`, as horizon_theme::night::over mixes it."""
+    """`top` over `under` at `alpha`, as sunrise_theme::night::over mixes it."""
     t = [int(top[i:i + 2], 16) for i in (1, 3, 5)]
     u = [int(under[i:i + 2], 16) for i in (1, 3, 5)]
     return "#" + "".join(f"{round(a * alpha + b * (1 - alpha)):02x}" for a, b in zip(t, u))
@@ -438,7 +438,7 @@ class Svg:
 PROVENANCE = ("<!-- Made by tools/translator_progress.py from docs/translator/progress.json. Type: subsets of "
               "Geist and Geist Mono (Copyright 2024 The Geist Project Authors) and Bricolage Grotesque (Copyright "
               "2022 The Bricolage Grotesque Project Authors), under the SIL Open Font License 1.1: "
-              "crates/horizon-theme/fonts/OFL-Geist.txt, OFL-BricolageGrotesque.txt. -->")
+              "crates/sunrise-theme/fonts/OFL-Geist.txt, OFL-BricolageGrotesque.txt. -->")
 
 # ---------------------------------------------------------------------------------------------
 # The masthead: the launcher's sky (launcher/src/sky.rs), its skyline the pack itself, one column
@@ -535,7 +535,7 @@ def masthead(data, theme, lang):
     sy = foot - (SUN_RISE + SUN_RADIUS) * LAND
     for row, x0, x1, c in sun_rows(t["sun"]):
         svg.rect(sx + x0 * LAND, sy + row * LAND, (x1 - x0) * LAND, LAND, c)
-    # The far skyline: Horizon's hills, half a period in.
+    # The far skyline: Sunrise's hills, half a period in.
     period = sum(r for r, _ in FAR_RUNS)
     tops = []
     for run, height in FAR_RUNS:
@@ -728,7 +728,7 @@ def pipeline(theme, lang):
             if width > colw - 16:
                 print(f"warning: '{line}' is {width:.0f} wide, over {colw - 16}", file=sys.stderr)
         svg.text(x - 6, line_y + 38 + len(lines) * 21 + 10, src, "mono", 12, t["muted"])
-    # Horizon's mark closes the line: its horizon is the pipeline's.
+    # Sunrise's mark closes the line: its sunrise is the pipeline's.
     my = line_y - 7.5 * s
     for (x, y, ww, hh), op in MARK:
         extra = f' opacity="{op}"' if op < 1 else ""

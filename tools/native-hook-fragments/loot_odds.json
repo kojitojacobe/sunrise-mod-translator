@@ -3,7 +3,7 @@
   "helpers": [
     {
       "name": "loot_odds",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_loot_odds"
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_loot_odds"
     }
   ],
   "rust_summary": "a loot table's odds from one roll, worked out (`native_loot_odds`).",

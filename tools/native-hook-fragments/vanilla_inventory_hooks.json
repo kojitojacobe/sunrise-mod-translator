@@ -2,28 +2,28 @@
   "hooks": [
     {
       "name": "hopper_insert",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_hopper_insert",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_hopper_insert",
       "neoforge": "VanillaInventoryCodeHooks.insertHook",
       "side": "server",
       "mod_api": false
     },
     {
       "name": "hopper_extract",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_hopper_extract",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_hopper_extract",
       "neoforge": "VanillaInventoryCodeHooks.extractHook",
       "side": "server",
       "mod_api": false
     },
     {
       "name": "dropper_insert",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_dropper_insert",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_dropper_insert",
       "neoforge": "VanillaInventoryCodeHooks.dropperInsertHook",
       "side": "server",
       "mod_api": false
     },
     {
       "name": "crafter_output",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_crafter_output",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_crafter_output",
       "neoforge": "VanillaInventoryCodeHooks.insertCrafterOutput",
       "side": "server",
       "mod_api": false

@@ -2,7 +2,7 @@
   "hooks": [
     {
       "name": "screen_mouse_dragged_pre_v2",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_screen_mouse_dragged_pre_v2",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_screen_mouse_dragged_pre_v2",
       "neoforge": "ScreenEvent.MouseDragged.Pre",
       "side": "client",
       "cancellable": true,
@@ -13,7 +13,7 @@
     },
     {
       "name": "screen_mouse_scrolled_pre_v2",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_screen_mouse_scrolled_pre_v2",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_screen_mouse_scrolled_pre_v2",
       "neoforge": "ScreenEvent.MouseScrolled.Pre",
       "side": "client",
       "cancellable": true,

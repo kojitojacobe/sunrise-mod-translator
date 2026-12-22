@@ -2,7 +2,7 @@
   "hooks": [
     {
       "name": "explosion_entities",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_explosion_entities",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_explosion_entities",
       "neoforge": "ExplosionEvent.Detonate (its entity list)",
       "side": "server",
       "cancellable": false,

@@ -2,7 +2,7 @@
   "hooks": [
     {
       "name": "level_submit",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_level_submit",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_level_submit",
       "side": "client",
       "mod_api": false
     }

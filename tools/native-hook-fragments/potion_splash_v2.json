@@ -2,7 +2,7 @@
   "hooks": [
     {
       "name": "potion_splash_v2",
-      "target": "horizon_client::game::native_hooks::Game<'_>::native_potion_splash_v2",
+      "target": "sunrise_client::game::native_hooks::Game<'_>::native_potion_splash_v2",
       "neoforge": "PotionSplashEvent (cancellable there too)",
       "side": "server",
       "cancellable": true,
