@@ -59,10 +59,18 @@ fn is_crate(name: &str) -> bool {
     matches!(name, "runtime" | "mapping" | "engine") || name.starts_with("code-")
 }
 
-/// Makes the bundle in `bundle` into a Starling mod's source in `out`.
+/// The file that marks a folder as a mod made here.
+const MARK: &str = "LICENSE-JavaS";
+
+/// Makes the bundle in `bundle` into a Starling mod's source in `out`: a new or empty folder, or
+/// one an earlier run made. Any other is refused, for what is in it would be deleted.
 pub fn write(bundle: &Path, out: &Path, about: &About) -> Result<(), String> {
     let id = starling_id(&about.id);
     let engine = format!("{}_translated_engine", about.id.replace('-', "_"));
+    let holds = fs::read_dir(out).is_ok_and(|mut d| d.next().is_some());
+    if holds && !out.join(MARK).is_file() {
+        return Err(format!("{}: a pasta não está vazia e não foi gerada pelo JavaS; escolha outra", out.display()));
+    }
     // What an earlier run made goes: a crate or asset this one doesn't have would stay.
     for made in ["crates", "assets", "src"] {
         let dir = out.join(made);
@@ -104,7 +112,7 @@ pub fn write(bundle: &Path, out: &Path, about: &About) -> Result<(), String> {
         ),
     )?;
     write("sunrise-mod.toml", manifest(&id, about))?;
-    write("LICENSE-JavaS", LICENSE.to_owned())?;
+    write(MARK, LICENSE.to_owned())?;
     write("src/lib.rs", link)
 }
 
@@ -182,6 +190,7 @@ mod tests {
         put(bundle.join("sunrise-mixin.toml"), "sunrise");
         put(bundle.join("frame.rs"), "sunrise");
         put(out.join("crates/code-old/src/lib.rs"), "old");
+        put(out.join(MARK), "");
         let about = About {
             id: "my-mod".into(),
             name: "My \"Mod\"".into(),
@@ -200,6 +209,12 @@ mod tests {
         assert!(manifest.contains("id = \"my_mod\"\nname = \"My \\\"Mod\\\"\"\nversion = \"1.2.3\"\n"));
         let lib = fs::read_to_string(out.join("src/lib.rs")).unwrap();
         assert!(lib.contains("my_mod_translated_engine") && !lib.contains("__"));
+        // Somebody's own project is left as it is.
+        let own = dir.join("own");
+        put(own.join("src/lib.rs"), "mine");
+        assert!(write(&bundle, &own, &about).is_err());
+        assert_eq!(fs::read_to_string(own.join("src/lib.rs")).unwrap(), "mine");
+        assert_eq!(fs::read_dir(&own).unwrap().count(), 1);
         fs::remove_dir_all(&dir).unwrap();
     }
 }

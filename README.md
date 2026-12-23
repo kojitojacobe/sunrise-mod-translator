@@ -5,7 +5,8 @@ Rust para Android: lê o `.jar` do mod, transforma o código Java em Rust e gera
 
 **Em desenvolvimento.** A ligação com o jogo, feita para o Horizon, está sendo refeita para a API de mods do Starling.
 Por enquanto ela cobre só o que um mod desenha no HUD (a tela do jogo): blocos, itens, mobs, telas próprias, teclas e
-servidor ainda não.
+servidor ainda não. O primeiro mod convertido, o AppleSkin, compila e desenha certo num jogo simulado, mas ainda não foi
+testado no Starling de verdade.
 
 ## Origem
 
@@ -33,6 +34,19 @@ cargo build -p sunrise-mod-translator
 target/debug/sunrise-mod-translator coverage mod.jar   # quanto do mod já é atendido
 target/debug/sunrise-mod-translator bundle mod.jar saida --starling mod-starling   # gera o mod do Starling
 ```
+
+`mod-starling` precisa ser uma pasta nova, vazia ou gerada antes por ele. O resultado é o código-fonte de um mod: falta
+compactar a pasta em um `.smod` para o launcher compilar.
+
+## Testes
+
+```sh
+cargo test
+```
+
+Cada envio ao ramo `starling` roda todos os testes no
+[GitHub Actions](https://github.com/kojitojacobe/sunrise-mod-translator/actions). Alguns comparam o código traduzido com o
+Java: sem o Java 21 e as bibliotecas do NeoForge eles são pulados no seu computador, mas no GitHub sempre rodam.
 
 ## Regras
 
