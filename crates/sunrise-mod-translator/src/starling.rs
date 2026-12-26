@@ -460,7 +460,9 @@ pub fn write(bundle: &Path, out: &Path, about: &About) -> Result<(), String> {
     )?;
     write("sunrise-mod.toml", manifest(&id, about))?;
     write(MARK, LICENSE.to_owned())?;
-    write("src/lib.rs", link)
+    write("src/lib.rs", link)?;
+    // The mapping tables are generated for every mod; keep only the part this mod names.
+    crate::tables::prune(out)
 }
 
 /// The engine and mapping manifests of a bundle name the vendored crates one folder up

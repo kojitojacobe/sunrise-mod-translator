@@ -25,6 +25,10 @@ This branch targets Starling 0.9.3.
   paths, because Starling 0.9.3's `Cargo.lock` lacks `fancy-regex`.
 - Adds `sunrise-mod-translator package <mod dir> <out.smod>` to pack a generated Starling
   mod folder into a `.smod`, following Starling 0.9.3's package layout.
+- Prunes per-mod generated class and record tables to the entries the mod can reference:
+  AppleSkin's classes table goes from 9,735 to 2,087 rows and records from 1,013 to 82,
+  shrinking its `.smod` from 2.64 MB to 2.28 MB compressed (about 1.90 MB uncompressed).
+  Only Starling output is pruned; malformed tables or reflection use keep them complete.
 
 ## Build and test
 

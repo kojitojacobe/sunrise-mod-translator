@@ -1769,6 +1769,7 @@ pub mod props;
 pub mod slim;
 pub mod split;
 pub mod starling;
+mod tables;
 pub mod vanilla_assets;
 pub mod weave;
 
