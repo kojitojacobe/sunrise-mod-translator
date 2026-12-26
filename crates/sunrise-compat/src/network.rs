@@ -1875,15 +1875,35 @@ pub fn call(rt: &mut Rt, key: &'static str, args: &[V]) -> Option<V> {
             }
             _ => return None,
         }),
-        // `payload.type()` of one of NeoForge's own payloads (a mod's class answers for its own):
-        // the Fabric API announces its channels to the server with `minecraft:register` and asks
-        // the payload for its type first.
-        o if name == "type"
-            && (o == "net/minecraft/network/protocol/common/custom/CustomPacketPayload"
-                || o.starts_with(NEO_PAYLOADS)) =>
-        {
-            let channel = neo_payload_channel(rt.class_of(a(0)))?;
-            Some(neo_payload_type(rt, channel))
+        // `payload.type()`: NeoForge's own payloads name their channel; a mod's payload carries
+        // its `TYPE` static (initialized with its class, `Class.TYPE`), else a field on the
+        // payload. A payload class none of those knows gets a stable type of its own rather than
+        // null (a base interface receiver, or one made before its type was told).
+        o if name == "type" && (o == "net/minecraft/network/protocol/common/custom/CustomPacketPayload" || o.starts_with(NEO_PAYLOADS)) => {
+            let payload = a(0);
+            let class = rt.class_of(payload);
+            if let Some(channel) = neo_payload_channel(class) {
+                return Some(neo_payload_type(rt, channel));
+            }
+            let key = format!("{class}.TYPE");
+            if let Some(&t) = rt.statics.get(key.as_str())
+                && t != V::Void
+                && t.r() != 0
+            {
+                return Some(t);
+            }
+            for field in ["$type", "type"] {
+                let own = rt.get_field(payload, field);
+                if own != V::Void && own.r() != 0 {
+                    return Some(own);
+                }
+            }
+            return Some(rt.intern(format!("compat:payload-type-fallback/{class}"), |rt| {
+                let t = rt.new_object(PAYLOAD_TYPE);
+                let id = rt.string(&format!("compat:{}", class.to_ascii_lowercase()));
+                rt.put_field(t, "$id", id);
+                t
+            }));
         }
         "net/minecraft/network/protocol/common/custom/CustomPacketPayload" if name == "createType" => {
             let t = rt.new_object(PAYLOAD_TYPE);

@@ -52,6 +52,8 @@ const PLAYER_LIST: &str = "net/minecraft/server/players/PlayerList";
 pub(crate) const ENTITY_INTERACT: &str = "net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$EntityInteract";
 pub(crate) const ENTITY_INTERACT_SPECIFIC: &str = "net/neoforged/neoforge/event/entity/player/PlayerInteractEvent$EntityInteractSpecific";
 pub(crate) const ATTACK: &str = "net/neoforged/neoforge/event/entity/player/AttackEntityEvent";
+const DEBUG_TEXT: &str =
+    "net/neoforged/neoforge/client/event/CustomizeGuiOverlayEvent$DebugText";
 
 /// The events' classes above them, so a listener for `PlayerInteractEvent` (or `PlayerEvent`, or
 /// any event) hears them.
@@ -532,6 +534,7 @@ pub(crate) fn claims(owner: &str, name: &str, _desc: &str) -> bool {
                     | "markComponentClassAsValid"
             ))
         || owner == ATTACK
+        || owner == DEBUG_TEXT
         || owner.starts_with(INTERACT)
         || owner.starts_with(PLAYER_EVENT)
         || matches!(owner, LIVING_EVENT | ENTITY_EVENT | EVENT | CANCELLABLE | DATAPACK_SYNC | PLAYER_LIST)
@@ -571,6 +574,27 @@ pub fn call(rt: &mut Rt, key: &'static str, args: &[V]) -> Option<V> {
                 let id = (u128::from(msb as u64) << 64) | u128::from(lsb as u64);
                 let here = rt.host().is_some_and(|h| h.players().iter().any(|(p, _)| *p == id));
                 if here { crate::menus::server_player(rt, id) } else { V::NULL }
+            }
+            _ => return None,
+        });
+    }
+    if owner == DEBUG_TEXT {
+        return Some(match name {
+            // The F3 debug screen's left column: a mutable list, kept on the event.
+            "getLeft" => {
+                let ev = a(0);
+                if ev.is_null() {
+                    rt.throw_new("java/lang/NullPointerException");
+                    return Some(V::NULL);
+                }
+                let left = rt.get_field(ev, "$left");
+                if left.r() != 0 {
+                    left
+                } else {
+                    let list = crate::jutil::new_list(rt, Vec::new());
+                    rt.put_field(ev, "$left", list);
+                    list
+                }
             }
             _ => return None,
         });

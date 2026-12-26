@@ -2244,6 +2244,15 @@ pub fn call(rt: &mut Rt, key: &'static str, args: &[V]) -> Option<V> {
             h
         }
         ("net/minecraft/core/Holder" | "net/minecraft/core/Holder$Direct", "value" | "get") if rt.class_of(a(0)) == "net/minecraft/core/Holder$Direct" => rt.get_field(a(0), "value"),
+        // A holder whose value isn't kept under a registry entry (a base holder, an intrusive one
+        // not yet registered, or one with no value): its value when it has one, else null.
+        ("net/minecraft/core/Holder" | "net/minecraft/core/Holder$Reference", "value" | "get") => {
+            let held = match rt.get_field(a(0), "$value") {
+                v if v != V::Void => v,
+                _ => rt.get_field(a(0), "value"),
+            };
+            if held != V::Void { held } else { V::NULL }
+        }
         ("net/minecraft/core/Holder" | "net/minecraft/core/Holder$Direct", "isBound") if rt.class_of(a(0)) == "net/minecraft/core/Holder$Direct" => V::I(1),
         // (A direct holder is in no tag.)
         ("net/minecraft/core/Holder" | "net/minecraft/core/Holder$Direct", "tags")

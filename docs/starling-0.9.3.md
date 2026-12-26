@@ -46,7 +46,7 @@ target/debug/sunrise-mod-translator package mod-starling mod.smod
 
 - The generated host wires only the HUD hooks (`client_tick_post`, `gui_layer_pre`,
   `gui_layer_post`, `render_gui_post`); world access remains stubbed.
-- AppleSkin maps 112 of 117 API methods; the remaining calls are not needed for its HUD.
+- AppleSkin maps all 117 API methods (100%) and all 187 class uses.
 - Mixin weaving is not wired to the Starling host yet.
 - Most of the package is the generic compatibility layer copied into each mod; sharing it
   across mods would require a built-in Starling SDK library.

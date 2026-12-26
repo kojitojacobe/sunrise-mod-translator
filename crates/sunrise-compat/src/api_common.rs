@@ -861,7 +861,8 @@ pub(crate) fn player_object(rt: &Rt, v: V) -> bool {
 pub(crate) fn is_player_class(c: &str) -> bool {
     matches!(
         c,
-        "net/minecraft/server/level/ServerPlayer"
+        "net/minecraft/world/entity/player/Player"
+            | "net/minecraft/server/level/ServerPlayer"
             | "net/minecraft/client/player/LocalPlayer"
             | "net/minecraft/client/player/AbstractClientPlayer"
             | "net/minecraft/client/player/RemotePlayer"
@@ -5849,12 +5850,22 @@ pub(crate) fn is_player(owner: &str) -> bool {
 }
 
 /// A player object's UUID and name: a server's player's own (set when the game told of them),
-/// else the acting player's UUID and the name "Player".
+/// else the host's (the client's own profile on a window, the acting player's otherwise), and
+/// the name "Player".
 fn player_identity(rt: &mut Rt, p: V) -> (V, V) {
     let uuid = match rt.get_field(p, "$uuid") {
         u if u.r() != 0 => u,
         _ => {
-            let id = rt.host().and_then(|h| h.player_id()).unwrap_or(0);
+            let id = rt
+                .host()
+                .and_then(|h| {
+                    if rt.class_of(p) == LOCAL_PLAYER {
+                        h.client_profile().map(|(_, id)| id).or_else(|| h.player_id())
+                    } else {
+                        h.player_id().or_else(|| h.client_profile().map(|(_, id)| id))
+                    }
+                })
+                .unwrap_or(0);
             let u = crate::tags::uuid(rt, (id >> 64) as i64, id as i64);
             if p.r() != 0 {
                 rt.put_field(p, "$uuid", u);
