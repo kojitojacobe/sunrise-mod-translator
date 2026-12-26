@@ -253,8 +253,86 @@ const COMPAT: [(&str, &str); 150] = [
 ];
 
 /// The registry crates the carried runtime uses, as the engine's `[dependencies]`: each must be
-/// in Sunrise's Cargo.lock, at a version that lock holds.
-const ENGINE_DEPENDENCIES: &str = "serde_json = \"1.0.151\"\npng = \"0.18\"\nregex = { version = \"1\", default-features = false, features = [\"std\", \"unicode-perl\", \"unicode-case\"] }\nfancy-regex = { version = \"0.20\", default-features = false, features = [\"std\", \"unicode\"] }\nflate2 = { version = \"1.1.10\", default-features = false, features = [\"zlib-rs\", \"runtime_detection\"] }\nlibm = \"=0.2.16\"\n";
+/// in Sunrise's Cargo.lock, at a version that lock holds. `fancy-regex` is not in Starling
+/// 0.9.3's lock, so it and its bit-set/bit-vec closure travel under `vendor/` (`[`VENDOR`]`),
+/// named by an in-package path relative to the engine and mapping crates of a bundle.
+const ENGINE_DEPENDENCIES: &str = "serde_json = \"1.0.151\"\npng = \"0.18\"\nregex = { version = \"1\", default-features = false, features = [\"std\", \"unicode-perl\", \"unicode-case\"] }\nfancy-regex = { path = \"../vendor/fancy-regex\", default-features = false, features = [\"std\", \"unicode\"] }\nflate2 = { version = \"1.1.10\", default-features = false, features = [\"zlib-rs\", \"runtime_detection\"] }\nlibm = \"=0.2.16\"\n";
+
+/// The crates Starling 0.9.3's game lock lacks: `fancy-regex` 0.20.2 and the `bit-set`/`bit-vec`
+/// 0.8.0 closure it needs, with their licenses and manifests naming each other by in-package
+/// paths (no build scripts, tests or benchmarks; fancy-regex's docs stay because its lib includes
+/// them). The files are embedded so a clean checkout emits them without a registry or network;
+/// each path is relative to the output's `vendor/`.
+const VENDOR: &[(&str, &str)] = &[
+    ("bit-set/Cargo.toml", include_str!("../assets/vendor/bit-set/Cargo.toml")),
+    ("bit-set/LICENSE-APACHE", include_str!("../assets/vendor/bit-set/LICENSE-APACHE")),
+    ("bit-set/LICENSE-MIT", include_str!("../assets/vendor/bit-set/LICENSE-MIT")),
+    ("bit-set/src/lib.rs", include_str!("../assets/vendor/bit-set/src/lib.rs")),
+    ("bit-vec/Cargo.toml", include_str!("../assets/vendor/bit-vec/Cargo.toml")),
+    ("bit-vec/LICENSE-APACHE", include_str!("../assets/vendor/bit-vec/LICENSE-APACHE")),
+    ("bit-vec/LICENSE-MIT", include_str!("../assets/vendor/bit-vec/LICENSE-MIT")),
+    ("bit-vec/src/lib.rs", include_str!("../assets/vendor/bit-vec/src/lib.rs")),
+    ("fancy-regex/Cargo.toml", include_str!("../assets/vendor/fancy-regex/Cargo.toml")),
+    ("fancy-regex/LICENSE", include_str!("../assets/vendor/fancy-regex/LICENSE")),
+    ("fancy-regex/docs/absent.md", include_str!("../assets/vendor/fancy-regex/docs/absent.md")),
+    ("fancy-regex/docs/features.md", include_str!("../assets/vendor/fancy-regex/docs/features.md")),
+    ("fancy-regex/docs/main.md", include_str!("../assets/vendor/fancy-regex/docs/main.md")),
+    ("fancy-regex/docs/oniguruma_compatibility.md", include_str!("../assets/vendor/fancy-regex/docs/oniguruma_compatibility.md")),
+    ("fancy-regex/docs/optimizer.md", include_str!("../assets/vendor/fancy-regex/docs/optimizer.md")),
+    ("fancy-regex/docs/subroutines/1_intro.md", include_str!("../assets/vendor/fancy-regex/docs/subroutines/1_intro.md")),
+    ("fancy-regex/docs/subroutines/2_flags.md", include_str!("../assets/vendor/fancy-regex/docs/subroutines/2_flags.md")),
+    ("fancy-regex/docs/subroutines/3_left_recursion.md", include_str!("../assets/vendor/fancy-regex/docs/subroutines/3_left_recursion.md")),
+    ("fancy-regex/docs/subroutines/4_recursion.md", include_str!("../assets/vendor/fancy-regex/docs/subroutines/4_recursion.md")),
+    ("fancy-regex/docs/syntax.md", include_str!("../assets/vendor/fancy-regex/docs/syntax.md")),
+    ("fancy-regex/src/analyze.rs", include_str!("../assets/vendor/fancy-regex/src/analyze.rs")),
+    ("fancy-regex/src/byte_set.rs", include_str!("../assets/vendor/fancy-regex/src/byte_set.rs")),
+    ("fancy-regex/src/bytes/mod.rs", include_str!("../assets/vendor/fancy-regex/src/bytes/mod.rs")),
+    ("fancy-regex/src/compile.rs", include_str!("../assets/vendor/fancy-regex/src/compile.rs")),
+    ("fancy-regex/src/error.rs", include_str!("../assets/vendor/fancy-regex/src/error.rs")),
+    ("fancy-regex/src/expand.rs", include_str!("../assets/vendor/fancy-regex/src/expand.rs")),
+    ("fancy-regex/src/input.rs", include_str!("../assets/vendor/fancy-regex/src/input.rs")),
+    ("fancy-regex/src/lib.rs", include_str!("../assets/vendor/fancy-regex/src/lib.rs")),
+    ("fancy-regex/src/optimize.rs", include_str!("../assets/vendor/fancy-regex/src/optimize.rs")),
+    ("fancy-regex/src/parse_flags.rs", include_str!("../assets/vendor/fancy-regex/src/parse_flags.rs")),
+    ("fancy-regex/src/parse.rs", include_str!("../assets/vendor/fancy-regex/src/parse.rs")),
+    ("fancy-regex/src/regexset.rs", include_str!("../assets/vendor/fancy-regex/src/regexset.rs")),
+    ("fancy-regex/src/replacer.rs", include_str!("../assets/vendor/fancy-regex/src/replacer.rs")),
+    ("fancy-regex/src/seek.rs", include_str!("../assets/vendor/fancy-regex/src/seek.rs")),
+    ("fancy-regex/src/to_hir.rs", include_str!("../assets/vendor/fancy-regex/src/to_hir.rs")),
+    ("fancy-regex/src/vm.rs", include_str!("../assets/vendor/fancy-regex/src/vm.rs")),
+];
+
+/// Writes the embedded vendored crates into `out/vendor` ([`VENDOR`]), keeping unchanged files'
+/// mtimes (as [`put`] does) and removing files or folders an earlier run left that are not ours.
+pub(crate) fn write_vendor(out: &Path) -> Result<(), String> {
+    let vendor = out.join("vendor");
+    for (relative, text) in VENDOR {
+        let path = vendor.join(relative);
+        put(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+    }
+    prune_vendor(&vendor, "", VENDOR)
+}
+
+/// Removes what is under `dir` and not in `files` (paths relative to `vendor/`), keeping the
+/// folders that hold some of them.
+fn prune_vendor(dir: &Path, prefix: &str, files: &[(&str, &str)]) -> Result<(), String> {
+    let Ok(entries) = fs::read_dir(dir) else { return Ok(()) };
+    for e in entries.flatten() {
+        let path = e.path();
+        let rel = format!("{prefix}{}", e.file_name().to_string_lossy());
+        if path.is_dir() {
+            let dir_prefix = format!("{rel}/");
+            if files.iter().any(|(p, _)| p.starts_with(&dir_prefix)) {
+                prune_vendor(&path, &dir_prefix, files)?;
+            } else {
+                fs::remove_dir_all(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            }
+        } else if !files.iter().any(|(p, _)| *p == rel) {
+            fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
+    Ok(())
+}
 
 /// sunrise-compat's modules for tools only (the port pack's), not carried: nothing carried uses them.
 const TOOL_ONLY: [&str; 1] = ["convention.rs"];
@@ -6129,6 +6207,7 @@ pub fn write_group(jars: &[&Path], classes: &[ClassFile], out: &Path, runtime: O
             }
         }
     }
+    write_vendor(out)?;
     put(out.join(IDS), program.ids()).map_err(|e| e.to_string())?;
     let left: Vec<String> = program.unsupported.iter().map(|(k, n)| format!("{k} ({n})")).collect();
     Ok((id, left))

@@ -1,0 +1,16 @@
+[package]
+name = "bit-set"
+version = "0.8.0"
+edition = "2015"
+license = "Apache-2.0 OR MIT"
+
+[lib]
+name = "bit_set"
+path = "src/lib.rs"
+
+[dependencies]
+bit-vec = { path = "../bit-vec", default-features = false }
+
+[features]
+default = ["std"]
+std = ["bit-vec/std"]

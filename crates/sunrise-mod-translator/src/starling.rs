@@ -75,7 +75,7 @@ pub fn write(bundle: &Path, out: &Path, about: &About) -> Result<(), String> {
         return Err(format!("{}: a pasta não está vazia e não foi gerada pelo JavaS; escolha outra", out.display()));
     }
     // What an earlier run made goes: a crate or asset this one doesn't have would stay.
-    for made in ["crates", "assets", "src"] {
+    for made in ["crates", "assets", "src", "vendor"] {
         let dir = out.join(made);
         if dir.is_dir() {
             fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
@@ -98,6 +98,8 @@ pub fn write(bundle: &Path, out: &Path, about: &About) -> Result<(), String> {
     }
     let link = HOST.replace("__ENGINE__", &engine).replace("__ID__", &id);
     slim_down(&out.join("crates"))?;
+    crate::bundle::write_vendor(out)?;
+    rebase_vendor_paths(&out.join("crates"))?;
     let write = |path: &str, text: String| {
         let path = out.join(path);
         if let Some(dir) = path.parent() {
@@ -117,6 +119,19 @@ pub fn write(bundle: &Path, out: &Path, about: &About) -> Result<(), String> {
     write("sunrise-mod.toml", manifest(&id, about))?;
     write(MARK, LICENSE.to_owned())?;
     write("src/lib.rs", link)
+}
+
+/// The engine and mapping manifests of a bundle name the vendored crates one folder up
+/// (`../vendor/...`); under a Starling mod's `crates/` they are one folder deeper.
+fn rebase_vendor_paths(crates: &Path) -> Result<(), String> {
+    for name in ["engine", "mapping"] {
+        let manifest = crates.join(name).join("Cargo.toml");
+        let Ok(text) = fs::read_to_string(&manifest) else { continue };
+        if text.contains("\"../vendor/") {
+            fs::write(&manifest, text.replace("\"../vendor/", "\"../../vendor/")).map_err(|e| format!("{}: {e}", manifest.display()))?;
+        }
+    }
+    Ok(())
 }
 
 /// Leaves the runtime's tests out of the crates in `crates` ([`crate::slim`]).
@@ -218,6 +233,93 @@ mod tests {
         assert!(write(&bundle, &own, &about).is_err());
         assert_eq!(fs::read_to_string(own.join("src/lib.rs")).unwrap(), "mine");
         assert_eq!(fs::read_dir(&own).unwrap().count(), 1);
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The crates Starling 0.9.3's lock lacks (`fancy-regex` and its bit-set/bit-vec closure) travel
+    /// in both outputs under `vendor/`, and the engine and mapping manifests name them by an
+    /// in-package path rather than a registry version, with only keys the validator accepts.
+    #[test]
+    fn a_bundle_and_its_starling_mod_vendor_the_missing_crates() {
+        let dir = std::env::temp_dir().join(format!("javas-starling-vendor-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let (bundle, out) = (dir.join("bundle"), dir.join("mod"));
+        let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        zip.start_file("META-INF/neoforge.mods.toml", zip::write::SimpleFileOptions::default()).unwrap();
+        std::io::Write::write_all(&mut zip, b"modLoader=\"javafml\"\n[[mods]]\nmodId=\"my-mod\"\n").unwrap();
+        let jar = dir.join("my-mod.jar");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(&jar, zip.finish().unwrap().into_inner()).unwrap();
+        crate::bundle::write_group(&[jar.as_path()], &[], &bundle, None).unwrap();
+        let about = About {
+            id: "my-mod".into(),
+            name: "My Mod".into(),
+            version: "1.2.3".into(),
+            license: "MIT".into(),
+            authors: String::new(),
+        };
+        write(&bundle, &out, &about).unwrap();
+        let allowed = ["default-features", "features", "optional", "package", "path", "version"];
+        let check_dependencies = |manifest: &toml::Table, text: &str| {
+            assert!(!manifest.contains_key("build-dependencies"), "{text}");
+            if let Some(deps) = manifest.get("dependencies").and_then(toml::Value::as_table) {
+                for (name, dep) in deps {
+                    let Some(dep) = dep.as_table() else { continue };
+                    assert!(!dep.contains_key("git"), "{name} in {text}");
+                    for key in dep.keys() {
+                        assert!(allowed.contains(&key.as_str()), "forbidden dependency key {key:?} of {name} in {text}");
+                    }
+                }
+            }
+        };
+        for root in [&bundle, &out] {
+            let prefix = if root == &bundle { "../vendor/" } else { "../../vendor/" };
+            let expected_path = format!("{prefix}fancy-regex");
+            for name in ["engine", "mapping"] {
+                let path = if root == &bundle { format!("{name}/Cargo.toml") } else { format!("crates/{name}/Cargo.toml") };
+                let text = fs::read_to_string(root.join(&path)).unwrap();
+                let manifest: toml::Table = text.parse().unwrap();
+                check_dependencies(&manifest, &text);
+                let fancy = manifest["dependencies"]["fancy-regex"].as_table().unwrap();
+                assert_eq!(fancy["path"].as_str(), Some(expected_path.as_str()), "{text}");
+                assert!(fancy.get("version").is_none(), "{text}");
+                if root == &out {
+                    let mut keys: Vec<&str> = fancy.keys().map(String::as_str).collect();
+                    keys.sort();
+                    assert_eq!(keys, ["default-features", "features", "path"], "{text}");
+                }
+            }
+            for (krate, licenses) in [
+                ("fancy-regex", &["LICENSE"][..]),
+                ("bit-set", &["LICENSE-APACHE", "LICENSE-MIT"][..]),
+                ("bit-vec", &["LICENSE-APACHE", "LICENSE-MIT"][..]),
+            ] {
+                let base = root.join("vendor").join(krate);
+                assert!(base.join("Cargo.toml").is_file(), "{}", base.display());
+                assert!(base.join("src/lib.rs").is_file(), "{}", base.display());
+                if krate == "fancy-regex" {
+                    // `src/lib.rs` includes these in its crate docs.
+                    assert!(base.join("docs/main.md").is_file() && base.join("docs/subroutines/4_recursion.md").is_file());
+                }
+                assert!(!base.join("build.rs").exists(), "{}", base.display());
+                for license in licenses {
+                    let p = base.join(license);
+                    assert!(p.is_file() && fs::metadata(&p).unwrap().len() > 0, "{}", p.display());
+                }
+                let text = fs::read_to_string(base.join("Cargo.toml")).unwrap();
+                let manifest: toml::Table = text.parse().unwrap();
+                check_dependencies(&manifest, &text);
+            }
+            let vendor_manifest = |krate: &str| -> toml::Table {
+                fs::read_to_string(root.join("vendor").join(krate).join("Cargo.toml")).unwrap().parse().unwrap()
+            };
+            let fancy = vendor_manifest("fancy-regex");
+            assert_eq!(fancy["dependencies"]["bit-set"]["path"].as_str(), Some("../bit-set"));
+            assert!(fancy["dependencies"]["bit-set"].get("version").is_none());
+            let bit_set = vendor_manifest("bit-set");
+            assert_eq!(bit_set["dependencies"]["bit-vec"]["path"].as_str(), Some("../bit-vec"));
+            assert!(bit_set["dependencies"]["bit-vec"].get("version").is_none());
+        }
         fs::remove_dir_all(&dir).unwrap();
     }
 

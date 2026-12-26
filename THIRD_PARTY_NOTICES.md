@@ -386,3 +386,13 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FO
 OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
+
+## Vendored regex crates
+
+`crates/sunrise-mod-translator/assets/vendor` carries the sources of crates that the translator
+copies into each generated bundle and Starling mod under `vendor/`: [fancy-regex](https://github.com/fancy-regex/fancy-regex)
+0.20.2 (MIT; `LICENSE`), [bit-set](https://github.com/contain-rs/bit-set) 0.8.0 and
+[bit-vec](https://github.com/contain-rs/bit-vec) 0.8.0 (Apache-2.0 OR MIT; `LICENSE-APACHE` and
+`LICENSE-MIT`). The sources are unmodified; the manifests omit tests and examples and point the
+crates at each other by in-package paths (fancy-regex's docs stay because its lib includes them).
+Each generated `vendor/<crate>/` keeps the upstream license files.

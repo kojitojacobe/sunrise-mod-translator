@@ -1,0 +1,24 @@
+[package]
+name = "fancy-regex"
+version = "0.20.2"
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "fancy_regex"
+path = "src/lib.rs"
+
+[dependencies]
+bit-set = { path = "../bit-set", default-features = false }
+regex-automata = { version = "0.4.16", default-features = false, features = ["alloc", "syntax", "meta", "nfa", "dfa-onepass", "dfa-search", "hybrid"] }
+regex-syntax = { version = "0.8", default-features = false }
+
+[features]
+default = ["unicode", "perf", "std", "variable-lookbehinds"]
+leftmost_longest = []
+perf = ["regex-automata/perf"]
+perf-dfa-full = ["regex-automata/dfa-build"]
+std = ["regex-automata/std", "regex-syntax/std", "bit-set/std"]
+track_caller = []
+unicode = ["regex-automata/unicode", "regex-syntax/unicode"]
+variable-lookbehinds = ["regex-automata/dfa-search"]

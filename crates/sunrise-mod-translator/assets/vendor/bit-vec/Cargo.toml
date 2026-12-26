@@ -1,0 +1,13 @@
+[package]
+name = "bit-vec"
+version = "0.8.0"
+edition = "2015"
+license = "Apache-2.0 OR MIT"
+
+[lib]
+name = "bit_vec"
+path = "src/lib.rs"
+
+[features]
+default = ["std"]
+std = []
