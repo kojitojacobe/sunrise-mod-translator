@@ -29,7 +29,7 @@ const CONSUMABLE_ID: &str = "minecraft:consumable";
 
 pub(crate) fn claims(owner: &str, name: &str, desc: &str) -> bool {
     matches!(owner, POSE_2D | HUD | DEBUG_ENTRIES | DEBUG_DISPLAYER | CONSUMABLE | APPLY_EFFECTS | TOOLTIP_DISPLAY)
-        || (owner == GUI && name == "screen")
+        || (owner == GUI && matches!(name, "screen" | "$leftHeight" | "$rightHeight"))
         || (owner == INPUT && name == "isKeyDown")
         || (name == "get" && desc.starts_with("(Lnet/minecraft/world/level/gamerules/GameRule;)"))
         || (owner == TOOLTIP_FACTORIES && name == "register")
@@ -65,6 +65,12 @@ pub fn call(rt: &mut Rt, key: &'static str, args: &[V]) -> Option<V> {
         (GUI, "screen") => {
             let mc = api::call(rt, "net/minecraft/client/Minecraft.getInstance.()Lnet/minecraft/client/Minecraft;", &[]);
             api::game_field(rt, mc, "screen", "$screen", "net/minecraft/client/Minecraft.$screen.()Lnet/minecraft/client/gui/screens/Screen;")
+        }
+        // The rows beside the hotbar begin at `Hud.leftHeight`/`rightHeight` in 26.3; 1.21.1's code
+        // reads the old static fields off `Gui` (`Gui.$leftHeight`, `Gui.$rightHeight`).
+        (GUI, "$leftHeight" | "$rightHeight") if desc == "()I" => {
+            let field = if name == "$leftHeight" { "leftHeight" } else { "rightHeight" };
+            hud_height(rt, this, field)
         }
         // No key is told of by its GLFW number here: none is down.
         (INPUT, "isKeyDown") if desc == "(I)Z" => V::I(0),
@@ -142,6 +148,19 @@ pub(crate) fn hud(rt: &mut Rt) -> V {
         rt.put_field(h, "rightHeight", V::I(39));
         h
     })
+}
+
+/// One row height of the HUD (`leftHeight` or `rightHeight`) as `gui` tells it: its `hud` rows,
+/// else the shared rows where the game's own row height is.
+fn hud_height(rt: &mut Rt, gui: V, field: &'static str) -> V {
+    let rows = rt.get_field(gui, "hud");
+    let held = if rows.r() != 0 { rt.get_field(rows, field) } else { V::Void };
+    if held != V::Void {
+        held
+    } else {
+        let fallback = hud(rt);
+        rt.get_field(fallback, field)
+    }
 }
 
 /// A default component `id` of the game's item `item` that 26.3's items declare: its food, and how

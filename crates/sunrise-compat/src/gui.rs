@@ -3281,6 +3281,71 @@ mod tests {
         assert!(rt.unmapped.is_empty(), "{:?}", rt.unmapped);
     }
 
+    /// AppleSkin reads the heights of the HUD rows beside the hotbar (`Gui.leftHeight` and
+    /// `rightHeight`, static offsets in 1.21.1, `Hud` rows in 26.3) to place its overlays: with a
+    /// 480x270 GUI the food icons sit at y 231..240, above the hotbar, not at y 270 below it.
+    #[test]
+    fn the_hud_row_heights_place_mod_overlays_above_the_hotbar() {
+        fn listener(rt: &mut Rt, id: u32, args: &[V]) -> Option<V> {
+            if id != 2 {
+                return None;
+            }
+            let g = args[1];
+            let mc = crate::api::call(rt, "net/minecraft/client/Minecraft.getInstance.()Lnet/minecraft/client/Minecraft;", &[]);
+            let hud = crate::api::game_field(rt, mc, "gui", "$gui", "net/minecraft/client/Minecraft.$gui.()Lnet/minecraft/client/gui/Gui;");
+            let offset = match crate::api::game_field(rt, hud, "rightHeight", "$rightHeight", "net/minecraft/client/gui/Gui.$rightHeight.()I") {
+                V::Void => V::I(0),
+                v => v,
+            };
+            let height = crate::api::call(rt, "net/minecraft/client/gui/GuiGraphics.guiHeight.()I", &[g]);
+            let y = height.i() - offset.i();
+            let pipeline = crate::names26::get_static(rt, "net/minecraft/client/renderer/RenderPipelines", "GUI_TEXTURED").unwrap();
+            let icons = rt.string("appleskin:textures/icons.png");
+            crate::api::call(
+                rt,
+                "net/minecraft/client/gui/GuiGraphics.blit.(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/ResourceLocation;IIFFIIIII)V",
+                &[g, pipeline, icons, V::I(306), V::I(y), V::F(0.0), V::F(0.0), V::I(9), V::I(9), V::I(256), V::I(256), V::I(-1)],
+            );
+            Some(V::Void)
+        }
+        let mut rt = Rt::new();
+        let mut host = MemoryHost {
+            gui: [480, 270],
+            client: true,
+            vitals: Some(crate::host::VitalsView { food: 20, saturation: 5.0, ..Default::default() }),
+            ..MemoryHost::default()
+        };
+        rt.lambda_call = Some(listener);
+        let layer = rt.lambda_id("squeek/appleskin/client/HUDOverlayHandler.lambda$register$1", 2, Vec::new());
+        let food = get_static(&mut rt, "net/neoforged/neoforge/client/gui/VanillaGuiLayers", "FOOD_LEVEL").unwrap();
+        let id = rt.string("appleskin:food_offset");
+        layers_event(&mut rt, "registerBelow", &[V::NULL, food, id, layer]);
+        rt.with_host(&mut host, |rt| {
+            assert!(!draw_layers(rt, "minecraft:food_level", true));
+        });
+        let blits: Vec<_> = host
+            .drawn_gui
+            .iter()
+            .filter_map(|d| match d {
+                GuiDraw::Blit(texture, _, rect, _) if texture == "appleskin:textures/icons.png" => Some(*rect),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(blits.len(), 1);
+        let [_, y0, _, y1] = blits[0];
+        assert_eq!([y0, y1], [231.0, 240.0], "food icons above the hotbar, not below the screen");
+        assert!(y0 >= 0.0 && y1 <= 270.0);
+        assert!(rt.unmapped.is_empty(), "{:?}", rt.unmapped);
+        // The offsets AppleSkin reads while registering its layers, through the same field path.
+        rt.with_host(&mut host, |rt| {
+            let mc = crate::api::call(rt, "net/minecraft/client/Minecraft.getInstance.()Lnet/minecraft/client/Minecraft;", &[]);
+            let hud = crate::api::game_field(rt, mc, "gui", "$gui", "net/minecraft/client/Minecraft.$gui.()Lnet/minecraft/client/gui/Gui;");
+            assert_eq!(crate::api::game_field(rt, hud, "leftHeight", "$leftHeight", "net/minecraft/client/gui/Gui.$leftHeight.()I"), V::I(39));
+            assert_eq!(crate::api::game_field(rt, hud, "rightHeight", "$rightHeight", "net/minecraft/client/gui/Gui.$rightHeight.()I"), V::I(39));
+        });
+        assert!(rt.unmapped.is_empty(), "{:?}", rt.unmapped);
+    }
+
     /// 26.3's GUI: a pipeline before the texture, a colour after the numbers which doesn't stay, a
     /// two-dimensional pose, and `text`.
     #[test]

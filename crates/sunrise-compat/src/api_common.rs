@@ -4650,6 +4650,18 @@ pub fn call(rt: &mut Rt, owner: &str, name: &str, desc: &str, args: &[V]) -> Opt
         ("net/minecraft/world/item/ItemStack", "getItem") => {
             if stack_empty(rt, a(0)) { item(rt, "minecraft:air") } else { rt.get_field(a(0), "$item") }
         }
+        // `getFoodProperties(entity)`: the stack's `minecraft:food` component (what it set, else the
+        // item's default), which 26.3 splits out of 1.21.1's item food; null when the stack is
+        // empty or its item isn't food.
+        ("net/minecraft/world/item/ItemStack", "getFoodProperties")
+            if desc == "(Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/world/food/FoodProperties;" =>
+        {
+            if stack_empty(rt, a(0)) {
+                V::NULL
+            } else {
+                crate::components::vanilla(rt, a(0), "minecraft:food").unwrap_or(V::NULL)
+            }
+        }
         // `getItemHolder()`: its item's registry entry (`stack.getItemHolder().is(tag)`).
         ("net/minecraft/world/item/ItemStack", "getItemHolder") => {
             let it = if stack_empty(rt, a(0)) {
@@ -8487,6 +8499,40 @@ mod tests {
         assert_eq!(api::call(&mut rt, "net/minecraft/world/item/ItemStack.isEmpty.()Z", &[s]), V::I(1));
         let empty = api::get_static(&mut rt, "net/minecraft/world/item/ItemStack.EMPTY");
         assert_eq!(api::call(&mut rt, "net/minecraft/world/item/ItemStack.isEmpty.()Z", &[empty]), V::I(1));
+    }
+
+    /// AppleSkin's FoodHelper asks a held golden carrot for its food (`getFoodProperties`). 26.3
+    /// keeps that in the item's `minecraft:food` component: 6 nutrition and 14.4 saturation (6 x the
+    /// vanilla 1.2 modifier x 2), and nothing for an item without one or an empty stack.
+    #[test]
+    fn a_food_stacks_properties_are_its_food_component() {
+        let mut rt = Rt::new();
+        crate::install();
+        let mut host = crate::host::MemoryHost::default();
+        let food = crate::host::Nbt::Compound(std::collections::BTreeMap::from([
+            ("nutrition".to_owned(), crate::host::Nbt::Int(6)),
+            ("saturation".to_owned(), crate::host::Nbt::Float(14.4)),
+        ]));
+        host.item_components.insert(("minecraft:golden_carrot".into(), "minecraft:food".into()), food);
+        const GET: &str = "net/minecraft/world/item/ItemStack.getFoodProperties.(Lnet/minecraft/world/entity/LivingEntity;)Lnet/minecraft/world/food/FoodProperties;";
+        const NUTRITION: &str = "net/minecraft/world/food/FoodProperties.nutrition.()I";
+        const SATURATION: &str = "net/minecraft/world/food/FoodProperties.saturation.()F";
+        const ALWAYS: &str = "net/minecraft/world/food/FoodProperties.canAlwaysEat.()Z";
+        rt.with_host(&mut host, |rt| {
+            let stack = super::stack(rt, "minecraft:golden_carrot", 1);
+            let player = rt.new_object("net/minecraft/client/player/LocalPlayer");
+            let props = api::call(rt, GET, &[stack, player]);
+            assert_eq!(rt.class_of(props), "net/minecraft/world/food/FoodProperties");
+            assert_eq!(api::call(rt, NUTRITION, &[props]), V::I(6));
+            let sat = api::call(rt, SATURATION, &[props]);
+            assert!((sat.f() - 14.4).abs() < 1e-4, "{:?}", sat);
+            assert_eq!(api::call(rt, ALWAYS, &[props]), V::I(0));
+            let stick = super::stack(rt, "minecraft:stick", 1);
+            assert_eq!(api::call(rt, GET, &[stick, player]), V::NULL);
+            let none = super::stack(rt, "minecraft:golden_carrot", 0);
+            assert_eq!(api::call(rt, GET, &[none, player]), V::NULL);
+        });
+        assert!(rt.unmapped.is_empty(), "{:?}", rt.unmapped);
     }
 
     /// What crafting with an item leaves: vanilla's water bucket the bucket, stone nothing, a mod's
