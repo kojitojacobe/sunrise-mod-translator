@@ -1186,6 +1186,24 @@ fn main() -> ExitCode {
             }
         };
     }
+    // `package <mod dir> <out.smod>`: the Starling source folder a `bundle --starling` run made,
+    // packed into the `.smod` the launcher compiles (`starling::package`).
+    if args.first().map(String::as_str) == Some("package") {
+        if args.len() != 3 {
+            eprintln!("package <mod dir> <out.smod>");
+            return ExitCode::FAILURE;
+        }
+        return match sunrise_mod_translator::starling::package(Path::new(&args[1]), Path::new(&args[2])) {
+            Ok(files) => {
+                println!("Starling mod package in {} ({files} files)", args[2]);
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     // `mixins <jar>...`: what each jar's mixins do to the game (the injections the translator
     // doesn't apply), one line each, then the totals by kind.
     if args.first().map(String::as_str) == Some("mixins") && args.len() >= 2 {
@@ -1333,7 +1351,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if args.first().map(String::as_str) != Some("coverage") || args.len() < 2 {
-        eprintln!("usage: sunrise-mod-translator coverage <jar>... | mixins <jar>... | weaves <mod jar> <addon jar>... | translate <jar> <out dir> | bundle <jar> <out dir> [--with <addon jar>]... [--runtime <sunrise-compat-core dir>]");
+        eprintln!("usage: sunrise-mod-translator coverage <jar>... | mixins <jar>... | weaves <mod jar> <addon jar>... | translate <jar> <out dir> | bundle <jar> <out dir> [--with <addon jar>]... [--runtime <sunrise-compat-core dir>] | package <mod dir> <out.smod>");
         return ExitCode::FAILURE;
     }
     // The mapping answers the core's questions (`Rt::is_a` of Minecraft's class families): without

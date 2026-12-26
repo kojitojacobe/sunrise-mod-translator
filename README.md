@@ -36,10 +36,13 @@ original inteiro. O ramo `starling` tem só o que o compilador usa.
 cargo build -p sunrise-mod-translator
 target/debug/sunrise-mod-translator coverage mod.jar   # quanto do mod já é atendido
 target/debug/sunrise-mod-translator bundle mod.jar saida --starling mod-starling   # gera o mod do Starling
+target/debug/sunrise-mod-translator package mod-starling appleskin.smod   # compacta a pasta em um .smod
 ```
 
-`mod-starling` precisa ser uma pasta nova, vazia ou gerada antes por ele. O resultado é o código-fonte de um mod: falta
-compactar a pasta em um `.smod` para o launcher compilar.
+`mod-starling` precisa ser uma pasta nova, vazia ou gerada antes por ele. O resultado é o código-fonte de um mod;
+`package` compacta essa pasta em um `.smod`, com `sunrise-mod.toml` como primeiro arquivo e sem `.sunrise/`, `target/`
+nem arquivos ocultos, pronto para o launcher compilar. O `.smod` existente é substituído só depois que o novo fica
+completo.
 
 ## Testes
 
