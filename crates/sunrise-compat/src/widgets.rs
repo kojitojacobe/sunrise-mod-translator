@@ -8,6 +8,7 @@ use crate::{Data, Rt, V};
 pub(crate) const WIDGET: &str = "net/minecraft/client/gui/components/AbstractWidget";
 const ABSTRACT_BUTTON: &str = "net/minecraft/client/gui/components/AbstractButton";
 const BUTTON: &str = "net/minecraft/client/gui/components/Button";
+const ABSTRACT_SLIDER: &str = "net/minecraft/client/gui/components/AbstractSliderButton";
 const BUILDER: &str = "net/minecraft/client/gui/components/Button$Builder";
 const TOOLTIP: &str = "net/minecraft/client/gui/components/Tooltip";
 const RENDERABLE: &str = "net/minecraft/client/gui/components/Renderable";
@@ -39,6 +40,7 @@ const K_HOVERED_OR_FOCUSED: &str = "net/minecraft/client/gui/components/Abstract
 const K_FG_COLOR: &str = "net/minecraft/client/gui/components/AbstractWidget.getFGColor.()I";
 const K_RENDER_STRING: &str = "net/minecraft/client/gui/components/AbstractButton.renderString.(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/gui/Font;I)V";
 const K_ON_PRESS: &str = "net/minecraft/client/gui/components/AbstractButton.onPress.()V";
+const K_UPDATE_MESSAGE: &str = "net/minecraft/client/gui/components/AbstractSliderButton.updateMessage.()V";
 const ON_PRESS: &str = "net/minecraft/client/gui/components/Button$OnPress.onPress.(Lnet/minecraft/client/gui/components/Button;)V";
 const CONSUMER: &str = "java/util/function/Consumer.accept.(Ljava/lang/Object;)V";
 
@@ -205,6 +207,33 @@ fn button_call(rt: &mut Rt, name: &str, desc: &str, args: &[V]) -> Option<V> {
             crate::menus::virt(rt, K_ON_PRESS, this, &[]);
             V::I(1)
         }
+        _ => return None,
+    })
+}
+
+/// `AbstractSliderButton`'s methods: its constructor sets the widget's place, size and message and
+/// keeps the value in 0..1; `getValue`/`setValue` read and clamp it, and subclasses override
+/// `updateMessage`/`applyValue` for their own labels and actions.
+fn slider_call(rt: &mut Rt, name: &str, desc: &str, args: &[V]) -> Option<V> {
+    let a = |i| arg(args, i);
+    let this = a(0);
+    Some(match (name, desc) {
+        ("<init>", "(IIIILnet/minecraft/network/chat/Component;D)V") => {
+            init_widget(rt, this, [a(1).i(), a(2).i(), a(3).i(), a(4).i()], a(5));
+            rt.put_field(this, "value", V::D(a(6).d()));
+            V::Void
+        }
+        ("getValue", "()D") => match rt.get_field(this, "value") {
+            V::D(d) => V::D(d),
+            _ => V::D(0.0),
+        },
+        ("setValue", "(D)V") => {
+            let value = a(1).d().clamp(0.0, 1.0);
+            rt.put_field(this, "value", V::D(value));
+            crate::menus::virt(rt, K_UPDATE_MESSAGE, this, &[]);
+            V::Void
+        }
+        ("updateMessage", "()V") | ("applyValue", "()V") => V::Void,
         _ => return None,
     })
 }
@@ -388,6 +417,11 @@ pub(crate) fn own(rt: &mut Rt, name: &str, desc: &str, args: &[V]) -> Option<V> 
     {
         return Some(v);
     }
+    if rt.instance_of(this, ABSTRACT_SLIDER)
+        && let Some(v) = slider_call(rt, name, desc, args)
+    {
+        return Some(v);
+    }
     widget_call(rt, name, desc, args)
 }
 
@@ -541,7 +575,7 @@ fn join_for_narration(rt: &mut Rt, components: V) -> V {
 
 /// The keys [`call`] may answer, by owner, name and descriptor alone.
 pub(crate) fn claims(owner: &str, name: &str, _desc: &str) -> bool {
-    matches!(owner, WIDGET | ABSTRACT_BUTTON | BUTTON | BUILDER | TOOLTIP | RENDERABLE | LAYOUT_ELEMENT | NARRATABLE | crate::edit_box::EDIT_BOX)
+    matches!(owner, WIDGET | ABSTRACT_BUTTON | BUTTON | ABSTRACT_SLIDER | BUILDER | TOOLTIP | RENDERABLE | LAYOUT_ELEMENT | NARRATABLE | crate::edit_box::EDIT_BOX)
         || (owner == NARRATION_OUTPUT && matches!(name, "add" | "nest"))
         || (owner == COMMON_COMPONENTS && name == "joinForNarration")
 }

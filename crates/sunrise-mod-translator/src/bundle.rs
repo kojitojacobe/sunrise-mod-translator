@@ -875,6 +875,11 @@ fn client_host(c: &str, id: &str) -> String {
         fn block_state(&self, pos: [i32; 3]) -> String {{
             self.game.get().native_state_text_at(pos)
         }}
+        // The game runs in its folder (the working directory, which `Rt::use_game_dir` records),
+        // so FML's `config/` folder is there.
+        fn config_dir(&self) -> Option<std::path::PathBuf> {{
+            std::env::current_dir().ok().map(|dir| dir.join("config"))
+        }}
         fn block_in_tag(&self, block: &str, tag: &str) -> bool {{
             self.game.get().native_block_name_has_tag(block, tag)
         }}

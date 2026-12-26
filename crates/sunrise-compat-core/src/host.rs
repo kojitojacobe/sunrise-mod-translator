@@ -1007,6 +1007,12 @@ pub trait Host {
     fn world_dir(&self) -> Option<std::path::PathBuf> {
         None
     }
+    /// The game's `config/` folder beside `options.txt` (beside `server.properties` on a dedicated
+    /// server), as FML's `FMLPaths.CONFIGDIR` gives it; None when the host can't tell and the game
+    /// folder's `config/` stands in.
+    fn config_dir(&self) -> Option<std::path::PathBuf> {
+        None
+    }
     /// Spawns an experience orb worth `value` points at `at` (`new ExperienceOrb` added with
     /// `Level.addFreshEntity`), moving by `motion` when given, else with vanilla's random motion.
     /// False when none spawned.
@@ -2141,6 +2147,8 @@ pub struct MemoryHost {
     pub bred: Vec<(u128, BredEntity, BredEntity, Option<BredEntity>)>,
     /// The world's folder ([`Host::world_dir`]).
     pub world_dir: Option<std::path::PathBuf>,
+    /// The game's config folder ([`Host::config_dir`]).
+    pub config_dir: Option<std::path::PathBuf>,
 }
 
 /// A vanilla block's container in a [`MemoryHost`].
@@ -3229,6 +3237,9 @@ impl Host for MemoryHost {
     }
     fn world_dir(&self) -> Option<std::path::PathBuf> {
         self.world_dir.clone()
+    }
+    fn config_dir(&self) -> Option<std::path::PathBuf> {
+        self.config_dir.clone()
     }
 }
 

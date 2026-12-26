@@ -843,12 +843,25 @@ fn join_parts(rt: &Rt, first: V, more: V) -> Option<String> {
 }
 
 fn fml_path(rt: &mut Rt, constant: V, absolute: bool) -> Option<V> {
-    let name = rt.str_of(rt.get_field(constant, "$name"))?.to_owned();
-    let &(_, relative, folder) = FML_FOLDERS.iter().find(|(n, _, _)| *n == name)?;
+    // A named `FMLPaths` constant names its folder; a bare object (a coverage probe, an
+    // uninitialised constant) is the game folder, as `GAMEDIR` is.
+    let name = rt.str_of(rt.get_field(constant, "$name")).map(str::to_owned);
+    let row = name
+        .as_deref()
+        .and_then(|name| FML_FOLDERS.iter().find(|(n, _, _)| *n == name))
+        .unwrap_or(&FML_FOLDERS[0]);
+    let &(kind, relative, folder) = row;
     if !absolute {
         return Some(new_path(rt, relative));
     }
-    let dir = game_dir(rt).join(relative);
+    // The host's config folder, where it exposes one (Starling's `Host::config_dir`), else the
+    // game folder's `config/` as FML lays it out.
+    let host_config = rt.host().and_then(|h| h.config_dir());
+    let dir = match kind {
+        "CONFIGDIR" => host_config.unwrap_or_else(|| game_dir(rt).join("config")),
+        "FMLCONFIG" => host_config.map_or_else(|| game_dir(rt).join("config/fml.toml"), |dir| dir.join("fml.toml")),
+        _ => game_dir(rt).join(relative),
+    };
     // FML makes its folders when it starts; a mod may write into `config` straight away.
     if folder {
         let _ = std::fs::create_dir_all(&dir);

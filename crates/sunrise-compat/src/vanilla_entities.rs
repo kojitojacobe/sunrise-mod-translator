@@ -1311,7 +1311,8 @@ pub fn call(rt: &mut Rt, key: &'static str, args: &[V]) -> Option<V> {
             }
             crate::entities::spawn_at(rt, [p[0], p[1] + offset, p[2]], stack)
         }
-        "getAirSupply" | "getTicksFrozen" | "getArmorValue" => V::I(0),
+        "getAirSupply" | "getTicksFrozen" => V::I(0),
+        "getArmorValue" => V::I(crate::mobs::attribute(rt, e, "minecraft:generic.armor").floor() as i32),
         _ => return None,
     })
 }

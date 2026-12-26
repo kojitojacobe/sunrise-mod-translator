@@ -2435,6 +2435,133 @@ fn layer_entries(rt: &mut Rt) -> Vec<V> {
     crate::jutil::elements(rt, list)
 }
 
+/// Where a mod's HUD layer goes relative to the game's slots: the host bridge's placement for
+/// `RegisterGuiLayersEvent`'s four methods.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LayerPlacement {
+    BelowAll,
+    Below(String),
+    Above(String),
+    AboveAll,
+}
+
+/// The order mod layers were registered in, for the host's registrar (which wants an anchor
+/// registered before the layer placed relative to it).
+fn next_layer_order(rt: &mut Rt) -> i32 {
+    let key = "compat:gui-layer-order";
+    let next = rt.interned.get(key).map_or(0, |v| v.i()) + 1;
+    rt.interned.insert(key.into(), V::I(next));
+    next
+}
+
+/// The placement stored on a mod's layer entry, in the host's vocabulary.
+fn layer_placement(rt: &Rt, e: V) -> LayerPlacement {
+    let anchor = || rt.str_of(rt.get_field(e, "$anchor")).unwrap_or("").to_owned();
+    match rt.str_of(rt.get_field(e, "$place")).unwrap_or("above_all") {
+        "below_all" => LayerPlacement::BelowAll,
+        "above_all" => LayerPlacement::AboveAll,
+        "below" => LayerPlacement::Below(anchor()),
+        _ => LayerPlacement::Above(anchor()),
+    }
+}
+
+/// A vanilla layer id in the host's eighteen HUD anchors, or the nearest one for vanilla's
+/// finer-grained 1.21.1 layers the host draws at a shared slot.
+fn host_vanilla_anchor(id: &str, above: bool) -> Option<LayerPlacement> {
+    let path = id.trim_start_matches("minecraft:");
+    let rel = |id: &str| {
+        let id = id.to_owned();
+        Some(if above { LayerPlacement::Above(id) } else { LayerPlacement::Below(id) })
+    };
+    match path {
+        "crosshair" | "hotbar" | "effects" | "boss_overlay" | "player_health" | "armor_level" | "food_level"
+        | "vehicle_health" | "air_level" | "contextual_info_bar" | "selected_item_name" | "sleep_overlay"
+        | "overlay_message" | "title" | "scoreboard_sidebar" | "subtitle_overlay" | "chat" | "tab_list" => {
+            rel(&format!("minecraft:{path}"))
+        }
+        "jump_meter" | "experience_bar" | "experience_level" => rel("minecraft:contextual_info_bar"),
+        "spectator_tooltip" => rel("minecraft:selected_item_name"),
+        "demo_overlay" | "debug_overlay" => rel("minecraft:sleep_overlay"),
+        "camera_overlays" if above => Some(LayerPlacement::Below("minecraft:crosshair".into())),
+        "camera_overlays" => Some(LayerPlacement::BelowAll),
+        "saving_indicator" => rel("minecraft:tab_list"),
+        _ => None,
+    }
+}
+
+/// A stored placement as the host's registrar takes it: relative to a vanilla layer the host
+/// lacks, or a layer that isn't a custom one it knows, is refused so the layer stays on the
+/// legacy vanilla-slot hooks.
+fn host_placement(placement: LayerPlacement) -> Option<LayerPlacement> {
+    let relative = |above: bool, anchor: String| {
+        if VANILLA_LAYERS.contains(&anchor.as_str()) {
+            host_vanilla_anchor(&anchor, above)
+        } else {
+            Some(if above {
+                LayerPlacement::Above(anchor)
+            } else {
+                LayerPlacement::Below(anchor)
+            })
+        }
+    };
+    match placement {
+        LayerPlacement::BelowAll | LayerPlacement::AboveAll => Some(placement),
+        LayerPlacement::Below(anchor) => relative(false, anchor),
+        LayerPlacement::Above(anchor) => relative(true, anchor),
+    }
+}
+
+/// Offers each mod custom layer to the host's registrar in registration order; a true return
+/// marks it host-drawn, so the legacy vanilla-slot hooks (`draw_layers`) don't draw it again.
+pub fn register_native_layers(rt: &mut Rt, register: &mut dyn FnMut(&str, &LayerPlacement) -> bool) {
+    let entries = layer_entries(rt);
+    let mut layers: Vec<(V, String, LayerPlacement, i32)> = Vec::new();
+    for e in entries {
+        let id = rt.str_of(rt.get_field(e, "$id")).unwrap_or("").to_owned();
+        if VANILLA_LAYERS.contains(&id.as_str()) || rt.get_field(e, "$layer").r() == 0 || rt.get_field(e, "$native").i() != 0 {
+            continue;
+        }
+        let placement = layer_placement(rt, e);
+        if let Some(placement) = host_placement(placement) {
+            layers.push((e, id, placement, rt.get_field(e, "$order").i()));
+        }
+    }
+    layers.sort_by_key(|layer| layer.3);
+    for (e, id, placement, _) in layers {
+        if register(&id, &placement) {
+            rt.put_field(e, "$native", V::I(1));
+        }
+    }
+}
+
+/// Draws one of the mods' custom HUD layers (named `layer`) on the host's GUI, between its
+/// `RenderGuiLayerEvent.Pre` and `Post` (a canceled `Pre` skips it). True when skipped.
+pub fn draw_registered_layer(rt: &mut Rt, layer: &str) -> bool {
+    let Some(e) = layer_entries(rt)
+        .into_iter()
+        .find(|&e| rt.str_of(rt.get_field(e, "$id")) == Some(layer))
+    else {
+        return false;
+    };
+    let l = rt.get_field(e, "$layer");
+    if l.r() == 0 {
+        return false;
+    }
+    know_events(rt);
+    frame(rt);
+    let delta = delta_tracker(rt);
+    begin_drawing(rt);
+    let skipped = layer_event(rt, true, layer, l, delta);
+    if !skipped {
+        let g = graphics(rt);
+        rt.call_functional(LAYER_RENDER, l, &[g, delta]);
+        rt.report_thrown("gui layer");
+        layer_event(rt, false, layer, l, delta);
+    }
+    end_drawing(rt);
+    skipped
+}
+
 /// `RegisterGuiLayersEvent.register`: a mod's layer `layer` named `id`, before or after layer
 /// `other` (None: all of them).
 fn register_layer(rt: &mut Rt, before: bool, other: Option<String>, id: V, layer: V) {
@@ -2453,6 +2580,20 @@ fn register_layer(rt: &mut Rt, before: bool, other: Option<String>, id: V, layer
     let s = rt.string(&name);
     rt.put_field(e, "$id", s);
     rt.put_field(e, "$layer", layer);
+    let (place, anchor) = match (&other, before) {
+        (None, true) => ("below_all", None),
+        (None, false) => ("above_all", None),
+        (Some(o), true) => ("below", Some(o.clone())),
+        (Some(o), false) => ("above", Some(o.clone())),
+    };
+    let place = rt.string(place);
+    rt.put_field(e, "$place", place);
+    if let Some(anchor) = anchor {
+        let anchor = rt.string(&anchor);
+        rt.put_field(e, "$anchor", anchor);
+    }
+    let order = next_layer_order(rt);
+    rt.put_field(e, "$order", V::I(order));
     // Before a layer the game tells of it draws at that layer's own start, whatever the game draws
     // ahead of it (its order isn't 1.21.1's); before another mod's, where that one draws.
     if let (true, Some(o)) = (before, &other) {
@@ -2545,6 +2686,9 @@ fn layers_found(rt: &mut Rt, layer: &str, pre: bool) -> Vec<(String, V, bool)> {
     let mut anchor: Option<&str> = None;
     for e in entries {
         let id = rt.str_of(rt.get_field(e, "$id")).unwrap_or("");
+        if rt.get_field(e, "$native").i() != 0 {
+            continue;
+        }
         let drawn = rt.get_field(e, "$layer");
         let vanilla = VANILLA_LAYERS.contains(&id);
         if vanilla {

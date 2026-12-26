@@ -3,11 +3,11 @@
 //! The game's hooks call the engine, and the engine's questions about the game (`Host`) are
 //! answered here from the hook's own host.
 use __ENGINE__ as engine;
-use engine::compat::{glue, host as h};
+use engine::compat::{glue, gui, host as h};
 use mod_api::client::hud_layout::Blend;
 use mod_api::{
-    ClientHost, ClientTickPostEvent, DrawContext, Flow, GuiBlitRegion, GuiLayerPostEvent, GuiLayerPreEvent, Hand,
-    Hooks, Identifier, ItemKey, LivingRef, PlayerRef, RenderGuiPostEvent, Tag,
+    ClientHost, ClientTickPostEvent, DrawContext, Flow, GuiBlitRegion, GuiLayerPlacement, GuiLayerPostEvent, GuiLayerPreEvent, Hand,
+    Hooks, Identifier, ItemKey, LivingRef, PlayerRef, RegisterGuiLayersEvent, RegistrationContext, RenderGuiPostEvent, Tag,
 };
 use std::collections::BTreeMap;
 
@@ -138,6 +138,22 @@ impl h::Host for Game<'_, '_> {
     fn hud_hidden(&self) -> bool {
         self.host.hud_mode() != mod_api::HudMode::AllVisible
     }
+    fn config_dir(&self) -> Option<std::path::PathBuf> {
+        Some(self.host.config_dir().to_path_buf())
+    }
+    fn attribute(&mut self, entity: Option<i32>, attribute: &str) -> Option<h::AttributeView> {
+        if entity.is_some() && entity != self.client_player_id() {
+            return None;
+        }
+        let living = self.living()?;
+        let value = living.attribute_value(self.host, attribute)?;
+        let base = living.attribute_base(self.host, attribute).unwrap_or(value);
+        Some(h::AttributeView {
+            value,
+            base,
+            modifiers: Vec::new(),
+        })
+    }
 
     fn gui_size(&self) -> [i32; 2] {
         match &self.draw {
@@ -210,6 +226,19 @@ impl h::Host for Game<'_, '_> {
     }
 }
 
+/// The game's answers while the client registers HUD layers: no world is drawn yet, and the
+/// runtime already loaded the mods' layers with its client setup.
+struct RegisterHost;
+
+impl h::Host for RegisterHost {
+    fn block_state(&self, _: [i32; 3]) -> String {
+        "minecraft:air".into()
+    }
+    fn set_block_state(&mut self, _: [i32; 3], _: &str) -> bool {
+        false
+    }
+}
+
 /// The hooks name vanilla's layers with their namespace or without it.
 fn layer_id(layer: &str) -> std::borrow::Cow<'_, str> {
     if layer.contains(':') {
@@ -227,6 +256,28 @@ impl Hooks for Mod {
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
         let mut game = Game { host, draw: None };
         engine::hook_runtime("client_tick", |rt| glue::client_tick(rt, &mut game));
+    }
+    fn register_gui_layers(&self, _: &RegistrationContext, event: &mut RegisterGuiLayersEvent<'_>) {
+        let mut host = RegisterHost;
+        engine::hook_runtime("register_gui_layers", |rt| {
+            glue::register_gui_layers(rt, &mut host, &mut |id, placement| {
+                let placement = match placement {
+                    gui::LayerPlacement::BelowAll => GuiLayerPlacement::BelowAll,
+                    gui::LayerPlacement::Below(anchor) => GuiLayerPlacement::Below(anchor.clone()),
+                    gui::LayerPlacement::Above(anchor) => GuiLayerPlacement::Above(anchor.clone()),
+                    gui::LayerPlacement::AboveAll => GuiLayerPlacement::AboveAll,
+                };
+                let draw_id = id.to_owned();
+                event.layers.register(
+                    id.to_owned(),
+                    placement,
+                    Box::new(move |host, draw| {
+                        let mut game = Game { host, draw: Some(draw) };
+                        engine::hook_runtime("gui_layer_draw", |rt| glue::gui_layer_draw(rt, &mut game, &draw_id));
+                    }),
+                )
+            });
+        });
     }
     fn gui_layer_pre(&self, host: &dyn ClientHost, event: &mut GuiLayerPreEvent<'_>) -> Flow {
         let layer = layer_id(event.layer);

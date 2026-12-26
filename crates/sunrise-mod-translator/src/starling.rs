@@ -572,6 +572,10 @@ mod tests {
         assert!(manifest.contains("id = \"my_mod\"\nname = \"My \\\"Mod\\\"\"\nversion = \"1.2.3\"\n"));
         let lib = fs::read_to_string(out.join("src/lib.rs")).unwrap();
         assert!(lib.contains("my_mod_translated_engine") && !lib.contains("__"));
+        assert!(lib.contains("fn register_gui_layers("), "the generated host registers HUD layers");
+        assert!(lib.contains("RegisterGuiLayersEvent"), "with Starling's layer event");
+        assert!(lib.contains("glue::register_gui_layers("), "through the compat layer bridge");
+        assert!(lib.contains("glue::gui_layer_draw("), "drawing each native layer callback");
         // Somebody's own project is left as it is.
         let own = dir.join("own");
         put(own.join("src/lib.rs"), "mine");

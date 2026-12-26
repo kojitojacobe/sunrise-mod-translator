@@ -2345,6 +2345,27 @@ pub fn gui_layer(rt: &mut Rt, host: &mut dyn Host, layer: &str, pre: bool) -> bo
     rt.with_host(host, |rt| crate::gui::draw_layers(rt, layer, pre))
 }
 
+/// The mods' custom HUD layers handed to the host's own registrar (Starling's
+/// `GuiLayerRegistrar`): `register(id, placement)` is offered each in registration order; true
+/// means the host owns its slot, so the vanilla hooks ([`gui_layer`]) don't draw it again. A
+/// layer the host refuses stays on the vanilla-slot path.
+pub fn register_gui_layers(
+    rt: &mut Rt,
+    host: &mut dyn Host,
+    register: &mut dyn FnMut(&str, &crate::gui::LayerPlacement) -> bool,
+) {
+    rt.safe_point();
+    rt.with_host(host, |rt| crate::gui::register_native_layers(rt, register));
+}
+
+/// One of the mods' custom HUD layers registered with the host, drawn at its own slot on `host`'s
+/// GUI ([`crate::gui::draw_registered_layer`]). True when a layer `Pre` canceled it.
+pub fn gui_layer_draw(rt: &mut Rt, host: &mut dyn Host, layer: &str) -> bool {
+    rt.safe_point();
+    client_setup(rt, host);
+    rt.with_host(host, |rt| crate::gui::draw_registered_layer(rt, layer))
+}
+
 /// `native_gui_pre` and `native_gui_post` (client): `RenderGuiEvent.Pre` before the HUD's layers
 /// draw on `host`'s GUI (`pre`), `Post` after them ([`crate::gui::render_gui`]). True when a mod
 /// canceled `Pre`: the game hides the layers.

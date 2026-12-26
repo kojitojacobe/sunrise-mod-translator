@@ -192,6 +192,7 @@ fn entity_method(name: &str, desc: &str) -> bool {
         ("getAttribute", "(Lnet/minecraft/core/Holder;)Lnet/minecraft/world/entity/ai/attributes/AttributeInstance;")
             | ("getAttributeValue" | "getAttributeBaseValue", "(Lnet/minecraft/core/Holder;)D")
             | ("getAttributes", "()Lnet/minecraft/world/entity/ai/attributes/AttributeMap;")
+            | ("getArmorValue", "()I")
     )
 }
 
@@ -304,7 +305,8 @@ const PLAYER: &str = "net/minecraft/world/entity/player/Player";
 const NOT_PLAYERS: [&str; 3] = ["generic.follow_range", "generic.flying_speed", "zombie.spawn_reinforcements"];
 const PLAYER_BASES: [(&str, f64); 2] = [("generic.attack_damage", 1.0), ("generic.movement_speed", 0.1f32 as f64)];
 
-/// `getAttribute`, `getAttributeValue`, `getAttributeBaseValue` and `getAttributes()` of entity `e`.
+/// `getAttribute`, `getAttributeValue`, `getAttributeBaseValue`, `getArmorValue` and
+/// `getAttributes()` of entity `e`.
 fn entity_call(rt: &mut Rt, name: &str, e: V, holder: V) -> Option<V> {
     Some(match name {
         "getAttributes" => {
@@ -314,6 +316,11 @@ fn entity_call(rt: &mut Rt, name: &str, e: V, holder: V) -> Option<V> {
         }
         "getAttribute" => instance(rt, e, holder),
         "getAttributeBaseValue" => V::D(read(rt, e, holder).map_or_else(|| default(rt, holder), |a| a.base)),
+        // `LivingEntity.getArmorValue()`: the armor attribute floored (0 for a player without one).
+        "getArmorValue" => {
+            let holder = attribute(rt, "minecraft:generic.armor");
+            V::I(read(rt, e, holder).map_or(0, |a| a.value.floor() as i32))
+        }
         _ => V::D(read(rt, e, holder).map_or_else(|| default(rt, holder), |a| a.value)),
     })
 }
