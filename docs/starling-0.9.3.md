@@ -20,6 +20,8 @@ This branch targets Starling 0.9.3.
 - Maps `Gui.$leftHeight.()I` / `Gui.$rightHeight.()I` to the HUD row height and
   `ItemStack.getFoodProperties(LivingEntity)` to the item's `minecraft:food` component,
   fixing AppleSkin's HUD overlays.
+- Wires Starling custom HUD-layer registration, mod key mappings, custom/config screen
+  presentation and screen input hooks; ArmorGlance maps 70/70 API methods.
 - Embeds `fancy-regex`, `bit-set` and `bit-vec` under `vendor/` in the bundle and Starling
   output (with licenses and third-party notices) and rewrites their manifests to in-package
   paths, because Starling 0.9.3's `Cargo.lock` lacks `fancy-regex`.
@@ -44,12 +46,12 @@ target/debug/sunrise-mod-translator package mod-starling mod.smod
 
 ## Current limits
 
-- The generated host wires only the HUD hooks (`client_tick_post`, `gui_layer_pre`,
-  `gui_layer_post`, `render_gui_post`); world access remains stubbed.
+- The generated host wires HUD layers, client tick, key mappings and mod screens/config
+  screens; world access remains stubbed and some vanilla key-binding paths are not wired.
 - AppleSkin maps all 117 API methods (100%) and all 187 class uses.
 - Mixin weaving is not wired to the Starling host yet.
 - Most of the package is the generic compatibility layer copied into each mod; sharing it
   across mods would require a built-in Starling SDK library.
 
-Next steps: trim unused mapping code, map the remaining AppleSkin methods, and wire tooltip
-and screen hooks.
+Next steps: wire tooltip hooks, trim unused mapping code, and add mixin/access-transformer
+support.

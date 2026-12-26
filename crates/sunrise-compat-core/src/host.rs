@@ -1634,6 +1634,18 @@ pub trait Host {
     fn mod_key(&self, _name: &str, default: &str) -> String {
         default.to_owned()
     }
+    /// Whether mod key mapping `name` (`key.create.toolmenu`) is held now, when the host keeps
+    /// the mapping in its own key registry (Starling's `ModKeyMappingRef::is_down`). None lets
+    /// the compat key mapping answer from its own state (Sunrise, tests).
+    fn mod_key_down(&self, _name: &str) -> Option<bool> {
+        None
+    }
+    /// Takes one pending click of mod key mapping `name` (`KeyMapping.consumeClick`), when the
+    /// host keeps the mapping in its own key registry (Starling's `ModKeyMappingRef::consume_click`).
+    /// None lets the compat key mapping answer from its own click counter.
+    fn mod_key_click(&mut self, _name: &str) -> Option<bool> {
+        None
+    }
     /// Nothing is over the world (`Minecraft.screen == null`): no game screen, no mods' screen.
     /// Presses reach key mappings only then.
     fn playing(&self) -> bool {

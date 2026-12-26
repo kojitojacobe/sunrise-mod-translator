@@ -164,6 +164,59 @@ pub fn set_screen(rt: &mut Rt, screen: V) {
     init_screen(rt, screen, mc, w, h);
 }
 
+/// Shows a mod's screen object on a host screen a native mod already opened itself (Starling's
+/// `mod_screen_open_child` from `IConfigScreenFactory`): as [`set_screen`] lays the screen out and
+/// tells the runtime it is open, without asking the host to open its screen again.
+pub fn present(rt: &mut Rt, screen: V) {
+    if screen.r() == 0 {
+        set_screen(rt, V::NULL);
+        return;
+    }
+    let old = current(rt);
+    if old.r() != 0 && old != screen {
+        rt.call_functional(K_REMOVED, old, &[]);
+        rt.report_thrown("a screen's removed()");
+    }
+    let mc = minecraft(rt);
+    rt.interned.insert(OPEN.into(), screen);
+    rt.interned.remove(PENDING);
+    rt.put_field(mc, "screen", screen);
+    rt.call_functional(K_ADDED, screen, &[]);
+    rt.report_thrown("a screen's added()");
+    crate::gui::fill_minecraft(rt, mc);
+    let [w, h] = rt.host().map_or([0, 0], |h| h.gui_size());
+    init_screen(rt, screen, mc, w, h);
+}
+
+/// A native host's screen init (Starling's `screen_init_post` when its mod screen opens or is
+/// rebuilt): keeps the compat screen's width and height in step with the GUI's, after opening.
+pub fn sync_size(rt: &mut Rt, [w, h]: [i32; 2]) {
+    let s = current(rt);
+    if s.r() == 0 || rt.get_field(s, "$initialized").i() == 0 {
+        return;
+    }
+    if rt.get_field(s, "width").i() == w && rt.get_field(s, "height").i() == h {
+        return;
+    }
+    let mc = minecraft(rt);
+    init_screen(rt, s, mc, w, h);
+}
+
+/// The native host closed its mod screen itself (not through the screen's `onClose`): lets the
+/// compat screen go, telling it it was removed, without asking the host to close it again.
+pub fn closed_on_host(rt: &mut Rt) {
+    let s = current(rt);
+    if s.r() == 0 {
+        return;
+    }
+    rt.interned.remove(OPEN);
+    rt.interned.remove(PENDING);
+    let mc = minecraft(rt);
+    rt.put_field(mc, "screen", V::NULL);
+    rt.call_functional(K_REMOVED, s, &[]);
+    rt.report_thrown("a screen's removed()");
+}
+
 /// `Screen.init(Minecraft, width, height)`: the fields a screen reads set, then its own `init`
 /// the first time (its widgets), `repositionElements` after.
 fn init_screen(rt: &mut Rt, s: V, mc: V, w: i32, h: i32) {

@@ -380,16 +380,30 @@ fn mapping_call(rt: &mut Rt, name: &str, desc: &str, args: &[V]) -> Option<V> {
             _ => rt.string("key.categories.gameplay"),
         },
         // Vanilla's as the game holds it; a mod's while nothing is over the world, with its context
-        // and modifier active (`isDown && isConflictContextAndModifierActive()`).
+        // and modifier active (`isDown && isConflictContextAndModifierActive()`), or from the host's
+        // own key registry when it keeps one (Starling's `ModKeyMappingRef::is_down`).
         "isDown" => {
             let k = a(0);
+            let name = rt.str_of(rt.get_field(k, "$name")).unwrap_or("").to_owned();
+            if own(rt, k)
+                && let Some(down) = rt.host().and_then(|h| h.mod_key_down(&name))
+            {
+                return Some(V::I(down as i32));
+            }
             let (_, held) = binding(rt, k);
             let down = if own(rt, k) { held && playing(rt) && context_and_modifier_active(rt, k) } else { held };
             V::I(down as i32)
         }
-        // A mod takes a click; a screen over the world let go of them (`releaseAll`).
+        // A mod takes a click; a screen over the world let go of them (`releaseAll`). A host
+        // keeping the mapping itself (Starling) takes it through its own handle.
         "consumeClick" => {
             let k = a(0);
+            let name = rt.str_of(rt.get_field(k, "$name")).unwrap_or("").to_owned();
+            if own(rt, k)
+                && let Some(clicked) = rt.host_mut().and_then(|h| h.mod_key_click(&name))
+            {
+                return Some(V::I(clicked as i32));
+            }
             let n = int_field(rt, k, "$clicks", 0);
             if !playing(rt) {
                 rt.put_field(k, "$clicks", V::I(0));
@@ -619,6 +633,61 @@ pub(crate) fn get_static(rt: &mut Rt, owner: &str, field: &str) -> Option<V> {
         }
         _ => None,
     }
+}
+
+/// A mod's registered key mapping, as a native host registers it (`Registrar::register_key_mapping`
+/// in Starling 0.9.3): the mapping's compat name is its id there, its label translation key its
+/// `label`, its default key and modifiers the declaration, and its conflict context one of
+/// universal (0), gui (1) or in-game (2) as Starling's `KeyConflictContext` orders them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeyDeclaration {
+    pub id: String,
+    pub label: String,
+    pub key: String,
+    pub modifiers: u32,
+    pub category: String,
+    pub context: u8,
+}
+
+/// The mods' registered mappings (`RegisterKeyMappingsEvent`) for a native host to declare in its
+/// own controls. Modifiers are GLFW's bits (shift 1, control 2, alt 4).
+pub fn declarations(rt: &mut Rt) -> Vec<KeyDeclaration> {
+    post_register(rt);
+    let mut out = Vec::new();
+    for k in made(rt) {
+        if int_field(rt, k, "$registered", 0) == 0 {
+            continue;
+        }
+        let Some(name) = rt.str_of(rt.get_field(k, "$name")).map(str::to_owned) else {
+            continue;
+        };
+        let default = rt
+            .str_of(rt.get_field(k, "$key"))
+            .or_else(|| rt.str_of(rt.get_field(k, "$default")))
+            .unwrap_or(UNKNOWN)
+            .to_owned();
+        let modifiers = match key_modifier(rt, k) {
+            CONTROL => 2,
+            SHIFT => 1,
+            ALT => 4,
+            _ => 0,
+        };
+        let category = rt.str_of(rt.get_field(k, "$category")).unwrap_or("").to_owned();
+        let context = match builtin_context(rt, key_context(rt, k)) {
+            Some(GUI) => 1,
+            Some(IN_GAME) => 2,
+            _ => 0,
+        };
+        out.push(KeyDeclaration {
+            id: name.clone(),
+            label: name,
+            key: default,
+            modifiers,
+            category,
+            context,
+        });
+    }
+    out
 }
 
 /// The mod mapping named `name` (`Component.keybind`'s), if a mod made one.

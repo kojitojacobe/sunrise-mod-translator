@@ -2357,14 +2357,22 @@ pub fn call(rt: &mut Rt, key: &'static str, args: &[V]) -> Option<V> {
             crate::mod_configs::register(rt, a(0), a(1), a(2), file);
             V::Void
         }
-        (MOD_CONTAINER, "registerExtensionPoint") => V::Void,
+        (MOD_CONTAINER, "registerExtensionPoint") => {
+            register_extension_point(rt, a(0), a(1), a(2));
+            V::Void
+        }
         // A mod's config as FML keeps it, and the events its loading and saving post.
         (MOD_CONFIG, "getType") => rt.get_field(a(0), "$type"),
         (MOD_CONFIG, "getSpec") => rt.get_field(a(0), "$spec"),
         (MOD_CONFIG, "getModId") => rt.get_field(a(0), "$modId"),
         (MOD_CONFIG, "getFileName") => rt.get_field(a(0), "$fileName"),
         (o, "getConfig") if o.starts_with(CONFIG_EVENT) => rt.get_field(a(0), "$config"),
-        (MOD_CONTAINER, "getCustomExtension") => crate::api_common::optional(rt, V::NULL),
+        (MOD_CONTAINER, "getCustomExtension") => {
+            let class = rt.str_of(a(1)).unwrap_or("").to_owned();
+            let factory = config_screen_factory_on(rt, a(0));
+            let found = if class == CONFIG_SCREEN_FACTORY_STR { factory } else { V::NULL };
+            crate::api_common::optional(rt, found)
+        }
         (MOD_CONTAINER, "getModInfo") => {
             let id = rt.get_field(a(0), "$modId");
             let id = rt.str_of(id).unwrap_or("").to_owned();
@@ -2401,7 +2409,11 @@ pub fn call(rt: &mut Rt, key: &'static str, args: &[V]) -> Option<V> {
             crate::mod_configs::register(rt, container, a(1), a(2), file);
             V::Void
         }
-        (LOADING_CONTEXT, "registerExtensionPoint") => V::Void,
+        (LOADING_CONTEXT, "registerExtensionPoint") => {
+            let container = active_container(rt);
+            register_extension_point(rt, container, a(1), a(2));
+            V::Void
+        }
         // Kotlin for Forge's loading context: a Kotlin mod's constructor asks it for the mod bus
         // (`MOD_BUS`), as a Java mod's constructor takes the bus.
         (KOTLIN_CONTEXT_COMPANION, "get") => rt.intern("compat:kotlin-loading-context".into(), |rt| rt.new_object(KOTLIN_CONTEXT)),
@@ -3188,6 +3200,52 @@ pub(crate) fn mod_container(rt: &mut Rt, id: &str) -> V {
         rt.put_field(c, "$modId", s);
         c
     })
+}
+
+/// `IConfigScreenFactory`, the extension point whose factory opens a mod's config screen on the
+/// Mods screen's Config button.
+const CONFIG_SCREEN_FACTORY: &str = "net/neoforged/neoforge/client/gui/IConfigScreenFactory";
+const CONFIG_SCREEN_FACTORY_STR: &str = CONFIG_SCREEN_FACTORY;
+const CONFIG_SCREEN_CREATE: &str =
+    "net/neoforged/neoforge/client/gui/IConfigScreenFactory.createScreen.(Lnet/minecraft/client/gui/screens/Screen;)Lnet/minecraft/client/gui/screens/Screen;";
+
+/// `ModContainer.registerExtensionPoint(Class, point)`: keeps a mod's `IConfigScreenFactory` on its
+/// container, for a native host's config screen registration (`SettingsRegistrar::register_config_screen`).
+fn register_extension_point(rt: &mut Rt, container: V, class: V, point: V) {
+    if rt.str_of(class) == Some(CONFIG_SCREEN_FACTORY) && container.r() != 0 {
+        rt.put_field(container, "$configScreenFactory", point);
+    }
+}
+
+/// The `IConfigScreenFactory` a mod's container holds, or null.
+fn config_screen_factory_on(rt: &Rt, container: V) -> V {
+    match rt.get_field(container, "$configScreenFactory") {
+        V::R(r) if r != 0 => V::R(r),
+        _ => V::NULL,
+    }
+}
+
+/// Whether mod `mod_id` registered an `IConfigScreenFactory` extension point.
+pub fn has_config_screen_factory(rt: &Rt, mod_id: &str) -> bool {
+    mod_container_of(rt, mod_id).is_some_and(|c| config_screen_factory_on(rt, c).r() != 0)
+}
+
+/// The screen mod `mod_id`'s `IConfigScreenFactory.createScreen(parent)` makes, or None without
+/// a factory or when it threw/returned null.
+pub fn create_config_screen(rt: &mut Rt, mod_id: &str, parent: V) -> Option<V> {
+    let container = mod_container_of(rt, mod_id)?;
+    let factory = config_screen_factory_on(rt, container);
+    if factory.r() == 0 {
+        return None;
+    }
+    let screen = rt.call_functional(CONFIG_SCREEN_CREATE, factory, &[parent]);
+    rt.report_thrown("a mod's IConfigScreenFactory");
+    (screen.r() != 0).then_some(screen)
+}
+
+fn mod_container_of(rt: &Rt, mod_id: &str) -> Option<V> {
+    let key = format!("compat:mod-container/{mod_id}");
+    rt.interned.get(&key).copied().filter(|c| c.r() != 0)
 }
 
 /// The container of the mod being constructed: the one `start` named, else the engine's first.

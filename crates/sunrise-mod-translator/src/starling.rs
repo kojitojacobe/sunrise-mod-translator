@@ -576,6 +576,14 @@ mod tests {
         assert!(lib.contains("RegisterGuiLayersEvent"), "with Starling's layer event");
         assert!(lib.contains("glue::register_gui_layers("), "through the compat layer bridge");
         assert!(lib.contains("glue::gui_layer_draw("), "drawing each native layer callback");
+        assert!(lib.contains("fn register(&self, registrar:"), "the generated host registers keys and config screens");
+        assert!(lib.contains("glue::key_declarations(") && lib.contains("register_key_mapping("), "forwarding RegisterKeyMappingsEvent to Starling");
+        assert!(lib.contains("register_config_screen(") && lib.contains("glue::prepare_config_screen("), "forwarding IConfigScreenFactory to Starling");
+        assert!(lib.contains("fn screen_init_post(") && lib.contains("glue::screen_init_post("), "screen init-post bridge");
+        assert!(lib.contains("fn screen_render_post(") && lib.contains("glue::screen_render("), "screen render bridge");
+        assert!(lib.contains("fn screen_mouse_button_pressed_pre(") && lib.contains("screens::Input::Press("), "screen mouse input bridge");
+        assert!(lib.contains("fn screen_key_pressed_pre(") && lib.contains("screens::Input::Key("), "screen key input bridge");
+        assert!(lib.contains("fn screen_closing(") && lib.contains("glue::screen_closing("), "screen closing bridge");
         // Somebody's own project is left as it is.
         let own = dir.join("own");
         put(own.join("src/lib.rs"), "mine");

@@ -3,29 +3,55 @@
 //! The game's hooks call the engine, and the engine's questions about the game (`Host`) are
 //! answered here from the hook's own host.
 use __ENGINE__ as engine;
-use engine::compat::{glue, gui, host as h};
+use engine::compat::{glue, gui, host as h, screens};
 use mod_api::client::hud_layout::Blend;
 use mod_api::{
-    ClientHost, ClientTickPostEvent, DrawContext, Flow, GuiBlitRegion, GuiLayerPlacement, GuiLayerPostEvent, GuiLayerPreEvent, Hand,
-    Hooks, Identifier, ItemKey, LivingRef, PlayerRef, RegisterGuiLayersEvent, RegistrationContext, RenderGuiPostEvent, Tag,
+    ClientHost, ClientModifiers, ClientTickPostEvent, DrawContext, Flow, GuiBlitRegion, GuiLayerPlacement, GuiLayerPostEvent, GuiLayerPreEvent, Hand,
+    Hooks, Identifier, ItemKey, KeyConflictContext, KeyRegistration, LivingRef, PlayerRef, RegisterGuiLayersEvent, Registrar, RegistrationContext,
+    RenderGuiPostEvent, ScreenCharTypedPreEvent, ScreenClosingEvent, ScreenInitPostEvent, ScreenKeyPressedPreEvent, ScreenKeyReleasedPreEvent,
+    ScreenMouseButtonPressedPreEvent, ScreenMouseButtonReleasedPreEvent, ScreenMouseDraggedPreEvent, ScreenMouseScrolledPreEvent,
+    ScreenRenderPostEvent, Tag,
 };
 use std::collections::BTreeMap;
 
+/// The id the mod registers its key mappings, config screen and own screens under.
+const MOD_ID: &str = "__ID__";
+
+enum HostRef<'a> {
+    Shared(&'a dyn ClientHost),
+    Mut(&'a mut dyn ClientHost),
+}
+
+impl<'a> HostRef<'a> {
+    fn get(&self) -> &dyn ClientHost {
+        match self {
+            HostRef::Shared(host) => *host,
+            HostRef::Mut(host) => &**host,
+        }
+    }
+    fn get_mut(&mut self) -> Option<&mut dyn ClientHost> {
+        match self {
+            HostRef::Mut(host) => Some(&mut **host),
+            HostRef::Shared(_) => None,
+        }
+    }
+}
+
 /// The game as one hook sees it: what it reads, and where it draws when it does.
 struct Game<'a, 'd> {
-    host: &'a dyn ClientHost,
+    host: HostRef<'a>,
     draw: Option<&'a mut (dyn DrawContext + 'd)>,
 }
 
 impl Game<'_, '_> {
     fn player(&self) -> Option<PlayerRef> {
-        self.host.local_player()
+        self.host.get().local_player()
     }
     fn living(&self) -> Option<LivingRef> {
-        self.host.living(self.player()?.entity())
+        self.host.get().living(self.player()?.entity())
     }
     fn item(&self, item: &str) -> Option<ItemKey> {
-        self.host.item_key(&Identifier::parse(item).ok()?)
+        self.host.get().item_key(&Identifier::parse(item).ok()?)
     }
 }
 
@@ -61,34 +87,34 @@ impl h::Host for Game<'_, '_> {
     }
     fn game_time(&self) -> i64 {
         self.player()
-            .and_then(|p| p.entity().level(self.host)?.game_time(self.host))
+            .and_then(|p| p.entity().level(self.host.get())?.game_time(self.host.get()))
             .unwrap_or(0)
     }
     fn paused(&self) -> bool {
-        self.host.is_paused()
+        self.host.get().is_paused()
     }
     fn client_player(&self) -> Option<(String, u8)> {
         let p = self.player()?;
-        Some((p.name(self.host)?.to_owned(), p.selected_slot(self.host)? as u8))
+        Some((p.name(self.host.get())?.to_owned(), p.selected_slot(self.host.get())? as u8))
     }
     fn client_profile(&self) -> Option<(String, u128)> {
         let p = self.player()?;
-        Some((p.name(self.host)?.to_owned(), p.uuid()))
+        Some((p.name(self.host.get())?.to_owned(), p.uuid()))
     }
     fn client_player_id(&self) -> Option<i32> {
         Some(self.player()?.entity().id() as i32)
     }
     fn client_player_vehicle(&self) -> Option<i32> {
-        Some(self.player()?.entity().vehicle(self.host)?.id() as i32)
+        Some(self.player()?.entity().vehicle(self.host.get())?.id() as i32)
     }
     fn player_creative(&self) -> bool {
-        self.player().and_then(|p| p.is_creative(self.host)).unwrap_or(false)
+        self.player().and_then(|p| p.is_creative(self.host.get())).unwrap_or(false)
     }
     fn player_hand(&self, hand: u8) -> Option<h::HandStack> {
         let hand = if hand == 0 { Hand::Main } else { Hand::Off };
-        self.living()?.with_hand_item(self.host, hand, |stack| {
+        self.living()?.with_hand_item(self.host.get(), hand, |stack| {
             Some(h::HandStack {
-                item: stack.item().id(self.host)?.to_owned(),
+                item: stack.item().id(self.host.get())?.to_owned(),
                 count: stack.count(),
                 damage: stack.damage(),
                 ..Default::default()
@@ -96,17 +122,17 @@ impl h::Host for Game<'_, '_> {
         })?
     }
     fn item_default_component(&self, item: &str, component: &str) -> Option<h::Nbt> {
-        self.host.item_default_component(self.item(item)?, component).as_ref().map(nbt)
+        self.host.get().item_default_component(self.item(item)?, component).as_ref().map(nbt)
     }
     fn player_food(&self) -> i32 {
-        self.player().and_then(|p| p.food(self.host)).map_or(20, |f| f.level)
+        self.player().and_then(|p| p.food(self.host.get())).map_or(20, |f| f.level)
     }
     fn player_vitals(&mut self) -> Option<h::VitalsView> {
-        let (living, food) = (self.living()?, self.player()?.food(self.host)?);
+        let (living, food) = (self.living()?, self.player()?.food(self.host.get())?);
         Some(h::VitalsView {
-            health: living.health(self.host)?,
-            max_health: living.max_health(self.host)?,
-            absorption: living.absorption(self.host).unwrap_or(0.0),
+            health: living.health(self.host.get())?,
+            max_health: living.max_health(self.host.get())?,
+            absorption: living.absorption(self.host.get()).unwrap_or(0.0),
             food: food.level,
             saturation: food.saturation,
             exhaustion: food.exhaustion,
@@ -117,8 +143,8 @@ impl h::Host for Game<'_, '_> {
             return None;
         }
         let mut found = Vec::new();
-        let read = self.living()?.visit_effects(self.host, &mut |e| {
-            if let Some(id) = e.id.id(self.host) {
+        let read = self.living()?.visit_effects(self.host.get(), &mut |e| {
+            if let Some(id) = e.id.id(self.host.get()) {
                 found.push(h::EffectView {
                     id: id.to_owned(),
                     duration: e.duration,
@@ -133,21 +159,21 @@ impl h::Host for Game<'_, '_> {
         read.is_ok().then_some(found)
     }
     fn translate(&self, key: &str) -> Option<String> {
-        self.host.translate(key)
+        self.host.get().translate(key)
     }
     fn hud_hidden(&self) -> bool {
-        self.host.hud_mode() != mod_api::HudMode::AllVisible
+        self.host.get().hud_mode() != mod_api::HudMode::AllVisible
     }
     fn config_dir(&self) -> Option<std::path::PathBuf> {
-        Some(self.host.config_dir().to_path_buf())
+        Some(self.host.get().config_dir().to_path_buf())
     }
     fn attribute(&mut self, entity: Option<i32>, attribute: &str) -> Option<h::AttributeView> {
         if entity.is_some() && entity != self.client_player_id() {
             return None;
         }
         let living = self.living()?;
-        let value = living.attribute_value(self.host, attribute)?;
-        let base = living.attribute_base(self.host, attribute).unwrap_or(value);
+        let value = living.attribute_value(self.host.get(), attribute)?;
+        let base = living.attribute_base(self.host.get(), attribute).unwrap_or(value);
         Some(h::AttributeView {
             value,
             base,
@@ -159,7 +185,7 @@ impl h::Host for Game<'_, '_> {
         match &self.draw {
             Some(d) => d.size().map(|v| v as i32),
             None => {
-                let (Some(size), Some(scale)) = (self.host.window_size(), self.host.gui_scale()) else {
+                let (Some(size), Some(scale)) = (self.host.get().window_size(), self.host.get().gui_scale()) else {
                     return [0, 0];
                 };
                 size.map(|v| v.div_ceil(scale.max(1)) as i32)
@@ -167,7 +193,7 @@ impl h::Host for Game<'_, '_> {
         }
     }
     fn gui_scale(&self) -> f64 {
-        self.host.gui_scale().map_or(1.0, f64::from)
+        self.host.get().gui_scale().map_or(1.0, f64::from)
     }
     fn gui_fill(&mut self, quad: [[f32; 2]; 4], argb: u32) {
         if let Some(d) = self.draw.as_deref_mut() {
@@ -224,6 +250,52 @@ impl h::Host for Game<'_, '_> {
         let Some(key) = self.item(item) else { return false };
         self.draw.as_deref_mut().is_some_and(|d| d.item(key, at, size))
     }
+
+    // ---- the client's own screen and input, backed by Starling's mod screen and mappings ----
+
+    fn open_screen(&mut self) -> bool {
+        self.host.get_mut().is_some_and(|host| host.mod_screen_open(MOD_ID))
+    }
+    fn close_screen(&mut self) {
+        if let Some(host) = self.host.get_mut() {
+            host.mod_screen_close(MOD_ID);
+        }
+    }
+    fn screen_open(&self) -> bool {
+        self.host.get().mod_screen() == Some(MOD_ID)
+    }
+    fn mod_key(&self, name: &str, default: &str) -> String {
+        let host = self.host.get();
+        let Ok(mapping) = host.mod_key_mapping(MOD_ID, name) else {
+            return default.to_owned();
+        };
+        match mapping.binding(host) {
+            Ok((key, _)) => key.to_owned(),
+            Err(_) => default.to_owned(),
+        }
+    }
+    fn mod_key_down(&self, name: &str) -> Option<bool> {
+        let host = self.host.get();
+        let mapping = host.mod_key_mapping(MOD_ID, name).ok()?;
+        mapping.is_down(host).ok()
+    }
+    fn mod_key_click(&mut self, name: &str) -> Option<bool> {
+        let host = self.host.get_mut()?;
+        let mapping = host.mod_key_mapping(MOD_ID, name).ok()?;
+        mapping.consume_click(host).ok()
+    }
+    fn key_held(&self, key: &str) -> bool {
+        self.host.get().is_key_down(key)
+    }
+    fn playing(&self) -> bool {
+        self.host.get().playing()
+    }
+    fn cursor(&self) -> [f32; 2] {
+        self.host.get().cursor()
+    }
+    fn read_only(&self) -> bool {
+        matches!(self.host, HostRef::Shared(_))
+    }
 }
 
 /// The game's answers while the client registers HUD layers: no world is drawn yet, and the
@@ -253,8 +325,33 @@ struct Mod;
 
 #[mod_api::sunrise_mod]
 impl Hooks for Mod {
+    fn register(&self, registrar: &mut dyn Registrar, _: &RegistrationContext) {
+        let (keys, config) = engine::hook_runtime("register", |rt| {
+            (glue::key_declarations(rt), glue::config_screen_available(rt, MOD_ID))
+        });
+        for key in keys {
+            let context = match key.context {
+                1 => KeyConflictContext::Gui,
+                2 => KeyConflictContext::InGame,
+                _ => KeyConflictContext::Universal,
+            };
+            registrar.register_key_mapping(
+                KeyRegistration::new(&key.id, &key.key)
+                    .label(&key.label)
+                    .modifiers(ClientModifiers::new(key.modifiers))
+                    .category(&key.category)
+                    .context(context),
+            );
+        }
+        if config {
+            let _ = registrar.register_config_screen(std::sync::Arc::new(move |host: &dyn ClientHost| {
+                let mut game = Game { host: HostRef::Shared(host), draw: None };
+                engine::hook_runtime("config_screen", |rt| glue::prepare_config_screen(rt, &mut game, MOD_ID))
+            }));
+        }
+    }
     fn client_tick_post(&self, host: &mut dyn ClientHost, _: &mut ClientTickPostEvent) {
-        let mut game = Game { host, draw: None };
+        let mut game = Game { host: HostRef::Mut(host), draw: None };
         engine::hook_runtime("client_tick", |rt| glue::client_tick(rt, &mut game));
     }
     fn register_gui_layers(&self, _: &RegistrationContext, event: &mut RegisterGuiLayersEvent<'_>) {
@@ -272,7 +369,7 @@ impl Hooks for Mod {
                     id.to_owned(),
                     placement,
                     Box::new(move |host, draw| {
-                        let mut game = Game { host, draw: Some(draw) };
+                        let mut game = Game { host: HostRef::Shared(host), draw: Some(draw) };
                         engine::hook_runtime("gui_layer_draw", |rt| glue::gui_layer_draw(rt, &mut game, &draw_id));
                     }),
                 )
@@ -281,17 +378,127 @@ impl Hooks for Mod {
     }
     fn gui_layer_pre(&self, host: &dyn ClientHost, event: &mut GuiLayerPreEvent<'_>) -> Flow {
         let layer = layer_id(event.layer);
-        let mut game = Game { host, draw: Some(&mut *event.draw) };
+        let mut game = Game { host: HostRef::Shared(host), draw: Some(&mut *event.draw) };
         let skipped = engine::hook_runtime("gui_layer_pre", |rt| glue::gui_layer(rt, &mut game, &layer, true));
         if skipped { Flow::Cancel } else { Flow::Continue }
     }
     fn gui_layer_post(&self, host: &dyn ClientHost, event: &mut GuiLayerPostEvent<'_>) {
         let layer = layer_id(event.layer);
-        let mut game = Game { host, draw: Some(&mut *event.draw) };
+        let mut game = Game { host: HostRef::Shared(host), draw: Some(&mut *event.draw) };
         engine::hook_runtime("gui_layer_post", |rt| glue::gui_layer(rt, &mut game, &layer, false));
     }
     fn render_gui_post(&self, host: &dyn ClientHost, event: &mut RenderGuiPostEvent<'_>) {
-        let mut game = Game { host, draw: Some(&mut *event.draw) };
+        let mut game = Game { host: HostRef::Shared(host), draw: Some(&mut *event.draw) };
         engine::hook_runtime("render_gui_post", |rt| glue::render_gui(rt, &mut game, false));
+    }
+
+    // ---- the mod's own screens: the compat Java screens drawn and fed input here ----
+
+    fn screen_init_post(&self, host: &dyn ClientHost, event: &mut ScreenInitPostEvent<'_>) {
+        if event.screen.mod_screen != Some(MOD_ID) {
+            return;
+        }
+        let mut game = Game { host: HostRef::Shared(host), draw: None };
+        engine::hook_runtime("screen_init_post", |rt| glue::screen_init_post(rt, &mut game));
+    }
+
+    fn screen_render_post(&self, host: &dyn ClientHost, event: &mut ScreenRenderPostEvent<'_>) {
+        if event.screen.mod_screen != Some(MOD_ID) {
+            return;
+        }
+        let mut game = Game { host: HostRef::Shared(host), draw: Some(&mut *event.draw) };
+        engine::hook_runtime("screen_render_post", |rt| glue::screen_render(rt, &mut game, event.screen.mouse, event.screen.partial_tick));
+    }
+
+    fn screen_mouse_button_pressed_pre(&self, host: &mut dyn ClientHost, event: &mut ScreenMouseButtonPressedPreEvent<'_>) -> Flow {
+        if event.screen.mod_screen != Some(MOD_ID) {
+            return Flow::Continue;
+        }
+        let shared: &dyn ClientHost = host;
+        let mut game = Game { host: HostRef::Shared(shared), draw: None };
+        let took = engine::hook_runtime("screen_mouse_button_pressed_pre", |rt| {
+            glue::screen_input(rt, &mut game, event.screen.mouse, screens::Input::Press(event.button), event.modifiers)
+        });
+        if took { Flow::Cancel } else { Flow::Continue }
+    }
+
+    fn screen_mouse_button_released_pre(&self, host: &mut dyn ClientHost, event: &mut ScreenMouseButtonReleasedPreEvent<'_>) -> Flow {
+        if event.screen.mod_screen != Some(MOD_ID) {
+            return Flow::Continue;
+        }
+        let shared: &dyn ClientHost = host;
+        let mut game = Game { host: HostRef::Shared(shared), draw: None };
+        let took = engine::hook_runtime("screen_mouse_button_released_pre", |rt| {
+            glue::screen_input(rt, &mut game, event.screen.mouse, screens::Input::Release(event.button), event.modifiers)
+        });
+        if took { Flow::Cancel } else { Flow::Continue }
+    }
+
+    fn screen_mouse_dragged_pre(&self, host: &mut dyn ClientHost, event: &mut ScreenMouseDraggedPreEvent<'_>) -> Flow {
+        if event.screen.mod_screen != Some(MOD_ID) {
+            return Flow::Continue;
+        }
+        let shared: &dyn ClientHost = host;
+        let mut game = Game { host: HostRef::Shared(shared), draw: None };
+        let took = engine::hook_runtime("screen_mouse_dragged_pre", |rt| {
+            glue::screen_input(rt, &mut game, event.screen.mouse, screens::Input::Drag(event.button, event.delta), event.modifiers)
+        });
+        if took { Flow::Cancel } else { Flow::Continue }
+    }
+
+    fn screen_mouse_scrolled_pre(&self, host: &mut dyn ClientHost, event: &mut ScreenMouseScrolledPreEvent<'_>) -> Flow {
+        if event.screen.mod_screen != Some(MOD_ID) {
+            return Flow::Continue;
+        }
+        let shared: &dyn ClientHost = host;
+        let mut game = Game { host: HostRef::Shared(shared), draw: None };
+        let took = engine::hook_runtime("screen_mouse_scrolled_pre", |rt| {
+            glue::screen_input(rt, &mut game, event.screen.mouse, screens::Input::Scroll(event.scroll), event.modifiers)
+        });
+        if took { Flow::Cancel } else { Flow::Continue }
+    }
+
+    fn screen_key_pressed_pre(&self, host: &mut dyn ClientHost, event: &mut ScreenKeyPressedPreEvent<'_>) -> Flow {
+        if event.screen.mod_screen != Some(MOD_ID) {
+            return Flow::Continue;
+        }
+        let shared: &dyn ClientHost = host;
+        let mut game = Game { host: HostRef::Shared(shared), draw: None };
+        let took = engine::hook_runtime("screen_key_pressed_pre", |rt| {
+            glue::screen_input(rt, &mut game, event.screen.mouse, screens::Input::Key(event.key, true), event.modifiers)
+        });
+        if took { Flow::Cancel } else { Flow::Continue }
+    }
+
+    fn screen_key_released_pre(&self, host: &mut dyn ClientHost, event: &mut ScreenKeyReleasedPreEvent<'_>) -> Flow {
+        if event.screen.mod_screen != Some(MOD_ID) {
+            return Flow::Continue;
+        }
+        let shared: &dyn ClientHost = host;
+        let mut game = Game { host: HostRef::Shared(shared), draw: None };
+        let took = engine::hook_runtime("screen_key_released_pre", |rt| {
+            glue::screen_input(rt, &mut game, event.screen.mouse, screens::Input::Key(event.key, false), event.modifiers)
+        });
+        if took { Flow::Cancel } else { Flow::Continue }
+    }
+
+    fn screen_char_typed_pre(&self, host: &mut dyn ClientHost, event: &mut ScreenCharTypedPreEvent<'_>) -> Flow {
+        if event.screen.mod_screen != Some(MOD_ID) {
+            return Flow::Continue;
+        }
+        let shared: &dyn ClientHost = host;
+        let mut game = Game { host: HostRef::Shared(shared), draw: None };
+        let took = engine::hook_runtime("screen_char_typed_pre", |rt| {
+            glue::screen_input(rt, &mut game, event.screen.mouse, screens::Input::Char(event.c), event.modifiers)
+        });
+        if took { Flow::Cancel } else { Flow::Continue }
+    }
+
+    fn screen_closing(&self, host: &dyn ClientHost, event: &mut ScreenClosingEvent<'_>) {
+        if event.screen.mod_screen != Some(MOD_ID) {
+            return;
+        }
+        let mut game = Game { host: HostRef::Shared(host), draw: None };
+        engine::hook_runtime("screen_closing", |rt| glue::screen_closing(rt, &mut game));
     }
 }

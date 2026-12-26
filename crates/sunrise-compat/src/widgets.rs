@@ -41,6 +41,7 @@ const K_FG_COLOR: &str = "net/minecraft/client/gui/components/AbstractWidget.get
 const K_RENDER_STRING: &str = "net/minecraft/client/gui/components/AbstractButton.renderString.(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/gui/Font;I)V";
 const K_ON_PRESS: &str = "net/minecraft/client/gui/components/AbstractButton.onPress.()V";
 const K_UPDATE_MESSAGE: &str = "net/minecraft/client/gui/components/AbstractSliderButton.updateMessage.()V";
+const K_APPLY_VALUE: &str = "net/minecraft/client/gui/components/AbstractSliderButton.applyValue.()V";
 const ON_PRESS: &str = "net/minecraft/client/gui/components/Button$OnPress.onPress.(Lnet/minecraft/client/gui/components/Button;)V";
 const CONSUMER: &str = "java/util/function/Consumer.accept.(Ljava/lang/Object;)V";
 
@@ -214,6 +215,29 @@ fn button_call(rt: &mut Rt, name: &str, desc: &str, args: &[V]) -> Option<V> {
 /// `AbstractSliderButton`'s methods: its constructor sets the widget's place, size and message and
 /// keeps the value in 0..1; `getValue`/`setValue` read and clamp it, and subclasses override
 /// `updateMessage`/`applyValue` for their own labels and actions.
+/// `AbstractSliderButton`'s private `setValue`: clamps into 0..1, calls `applyValue` when the
+/// value changed, then `updateMessage`.
+fn slider_set_value(rt: &mut Rt, this: V, value: f64) {
+    let old = match rt.get_field(this, "value") {
+        V::D(d) => d,
+        _ => 0.0,
+    };
+    let value = value.clamp(0.0, 1.0);
+    rt.put_field(this, "value", V::D(value));
+    if old != value {
+        crate::menus::virt(rt, K_APPLY_VALUE, this, &[]);
+    }
+    crate::menus::virt(rt, K_UPDATE_MESSAGE, this, &[]);
+}
+
+/// `setValueFromMouse`: the mouse's position in the track between 4-pixel margins.
+fn slider_set_from_mouse(rt: &mut Rt, this: V, mouse_x: f64) {
+    let (x, width) = (int(rt, this, "x"), int(rt, this, "width"));
+    let span = f64::from(width - 8);
+    let value = if span > 0.0 { (mouse_x - f64::from(x) - 4.0) / span } else { 0.0 };
+    slider_set_value(rt, this, value);
+}
+
 fn slider_call(rt: &mut Rt, name: &str, desc: &str, args: &[V]) -> Option<V> {
     let a = |i| arg(args, i);
     let this = a(0);
@@ -221,6 +245,7 @@ fn slider_call(rt: &mut Rt, name: &str, desc: &str, args: &[V]) -> Option<V> {
         ("<init>", "(IIIILnet/minecraft/network/chat/Component;D)V") => {
             init_widget(rt, this, [a(1).i(), a(2).i(), a(3).i(), a(4).i()], a(5));
             rt.put_field(this, "value", V::D(a(6).d()));
+            rt.put_field(this, "$canChangeValue", V::I(0));
             V::Void
         }
         ("getValue", "()D") => match rt.get_field(this, "value") {
@@ -228,9 +253,63 @@ fn slider_call(rt: &mut Rt, name: &str, desc: &str, args: &[V]) -> Option<V> {
             _ => V::D(0.0),
         },
         ("setValue", "(D)V") => {
-            let value = a(1).d().clamp(0.0, 1.0);
-            rt.put_field(this, "value", V::D(value));
-            crate::menus::virt(rt, K_UPDATE_MESSAGE, this, &[]);
+            slider_set_value(rt, this, a(1).d());
+            V::Void
+        }
+        // `AbstractSliderButton`'s own `onClick`/`onDrag`/`onRelease`/`playDownSound`: the click
+        // moves the value to the mouse, a drag keeps moving it; a slider plays no down sound.
+        ("onClick", "(DD)V") => {
+            slider_set_from_mouse(rt, this, a(1).d());
+            V::Void
+        }
+        ("onDrag", "(DDDD)V") => {
+            slider_set_from_mouse(rt, this, a(1).d());
+            V::Void
+        }
+        ("onRelease", "(DD)V") | ("playDownSound", _) => V::Void,
+        ("renderWidget", _) => {
+            let (x, y, width, height) = (int(rt, this, "x"), int(rt, this, "y"), int(rt, this, "width"), int(rt, this, "height"));
+            let value = match rt.get_field(this, "value") { V::D(d) => d, _ => 0.0 };
+            let focused = truthy(rt.get_field(this, "focused"));
+            let can_change = truthy(rt.get_field(this, "$canChangeValue"));
+            let hovered = truthy(rt.get_field(this, "isHovered"));
+            let alpha = rt.get_field(this, "alpha").f();
+            let g = a(1);
+            let sprite = if focused && !can_change { "minecraft:widget/slider_highlighted" } else { "minecraft:widget/slider" };
+            let handle = if hovered || can_change { "minecraft:widget/slider_handle_highlighted" } else { "minecraft:widget/slider_handle" };
+            crate::api::call(rt, G_SET_COLOR, &[g, V::F(1.0), V::F(1.0), V::F(1.0), V::F(alpha)]);
+            let s = rt.string(sprite);
+            crate::api::call(rt, G_BLIT_SPRITE, &[g, s, V::I(x), V::I(y), V::I(width), V::I(height)]);
+            let h = rt.string(handle);
+            let hx = x + (value * f64::from(width - 8)) as i32;
+            crate::api::call(rt, G_BLIT_SPRITE, &[g, h, V::I(hx), V::I(y), V::I(8), V::I(height)]);
+            crate::api::call(rt, G_SET_COLOR, &[g, V::F(1.0), V::F(1.0), V::F(1.0), V::F(1.0)]);
+            let color = if truthy(rt.get_field(this, "active")) { 16777215 } else { 10526880 };
+            let color = color | ((alpha * 255.0).ceil() as i32) << 24;
+            let font = crate::gui::font(rt);
+            let message = rt.get_field(this, "message");
+            scrolling_string(rt, g, font, message, [x + 2, y, x + width - 2, y + height], color);
+            V::Void
+        }
+        // Left/Right move a focused slider's value by one pixel of its track.
+        ("keyPressed", "(III)Z") => {
+            let code = a(1).i();
+            if truthy(rt.get_field(this, "focused")) && matches!(code, 262 | 263) {
+                let width = int(rt, this, "width");
+                let span = f64::from(width - 8);
+                if span > 0.0 {
+                    let delta = if code == 263 { -1.0 / span } else { 1.0 / span };
+                    let value = match rt.get_field(this, "value") { V::D(d) => d, _ => 0.0 };
+                    slider_set_value(rt, this, value + delta);
+                    return Some(V::I(1));
+                }
+            }
+            V::I(0)
+        }
+        ("setFocused", "(Z)V") => {
+            let focused = truthy(a(1));
+            rt.put_field(this, "focused", V::I(focused as i32));
+            rt.put_field(this, "$canChangeValue", V::I(focused as i32));
             V::Void
         }
         ("updateMessage", "()V") | ("applyValue", "()V") => V::Void,

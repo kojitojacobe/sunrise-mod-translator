@@ -2435,6 +2435,48 @@ pub fn screen_input(rt: &mut Rt, host: &mut dyn Host, mouse: [f32; 2], input: cr
     rt.with_host(host, |rt| crate::screens::input(rt, mouse, input, modifiers))
 }
 
+/// The mods' registered key mappings for a native host's controls registration
+/// (`Registrar::register_key_mapping` in Starling: `RegisterKeyMappingsEvent` fired as the runtime
+/// loaded). Needs no game host.
+pub fn key_declarations(rt: &mut Rt) -> Vec<crate::keys::KeyDeclaration> {
+    rt.safe_point();
+    crate::keys::declarations(rt)
+}
+
+/// Whether mod `mod_id` registered an `IConfigScreenFactory` extension point, for the native
+/// host's config screen registration (`SettingsRegistrar::register_config_screen`).
+pub fn config_screen_available(rt: &mut Rt, mod_id: &str) -> bool {
+    rt.safe_point();
+    crate::neo::has_config_screen_factory(rt, mod_id)
+}
+
+/// Creates mod `mod_id`'s config screen through its `IConfigScreenFactory` (`createScreen(null)`)
+/// and presents it on the compat screen bridge, for a native host that is about to open its mod
+/// screen (`screen_init_post` follows, keeping the layout). False when no factory exists or it
+/// returned no screen.
+pub fn prepare_config_screen(rt: &mut Rt, host: &mut dyn Host, mod_id: &str) -> bool {
+    rt.safe_point();
+    let Some(screen) = rt.with_host(host, |rt| crate::neo::create_config_screen(rt, mod_id, V::NULL)) else {
+        return false;
+    };
+    rt.with_host(host, |rt| crate::screens::present(rt, screen));
+    true
+}
+
+/// A native host's screen init (`screen_init_post`) for a mod's own screen: keeps the compat
+/// screen's size in step with the GUI's.
+pub fn screen_init_post(rt: &mut Rt, host: &mut dyn Host) {
+    rt.safe_point();
+    let size = host.gui_size();
+    rt.with_host(host, |rt| crate::screens::sync_size(rt, size));
+}
+
+/// A native host closed its mod screen itself (`screen_closing`): lets the compat screen go.
+pub fn screen_closing(rt: &mut Rt, host: &mut dyn Host) {
+    rt.safe_point();
+    rt.with_host(host, |rt| crate::screens::closed_on_host(rt));
+}
+
 /// The local player holding an item drawn for them (their hands, their inventory's slots), as an
 /// item property asks them.
 #[derive(Clone, Copy, Debug, Default)]
