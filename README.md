@@ -8,6 +8,9 @@ Por enquanto ela cobre só o que um mod desenha no HUD (a tela do jogo): blocos,
 servidor ainda não. O primeiro mod convertido, o AppleSkin, compila e desenha certo num jogo simulado, mas ainda não foi
 testado no Starling de verdade.
 
+**Ramo `starling-0.9.3`:** ramo separado para o Starling 0.9.3; veja
+[docs/starling-0.9.3.md](docs/starling-0.9.3.md).
+
 ## Origem
 
 É um fork do [Universal Mod Translator](https://github.com/GUNNA-at/horizon-mod-translator), de GUNNA-at e dos
