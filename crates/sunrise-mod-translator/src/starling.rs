@@ -11,7 +11,10 @@ use std::path::Path;
 
 /// Starling's game version, and the Sunrise commit of its build, which a native mod names.
 pub const GAME: &str = "26.3";
-pub const SUNRISE: &str = "7a34d592d5da792abe8a003eaab564f2711a83fb";
+/// Starling 0.9.3's build commit.
+pub const SUNRISE: &str = "e8f7d1528fd3384287110e52b62f770e0bae0df6";
+/// The horizon-mixins revision Starling 0.9.3's SDK builds with.
+pub const MIXINS: &str = "e59da9094f0c2fdda6c627fe9eff22dec6a906f0";
 
 /// The link between the runtime and Starling's mod API, the same for every mod.
 const HOST: &str = include_str!("starling_host.rs.txt");
@@ -144,7 +147,7 @@ fn manifest(id: &str, about: &About) -> String {
         s.push_str(&format!("license = {}\n", quoted(&about.license)));
     }
     s.push_str(&format!(
-        "api = \"0.2\"\nside = \"client\"\n\n[native]\ngame = \"{GAME}\"\nsunrise = \"{SUNRISE}\"\n"
+        "api = \"0.2\"\nside = \"client\"\n\n[native]\ngame = \"{GAME}\"\nsunrise = \"{SUNRISE}\"\nmixins = \"{MIXINS}\"\n"
     ));
     s
 }
@@ -216,5 +219,28 @@ mod tests {
         assert_eq!(fs::read_to_string(own.join("src/lib.rs")).unwrap(), "mine");
         assert_eq!(fs::read_dir(&own).unwrap().count(), 1);
         fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The manifest targets Starling 0.9.3: its build commit and the pinned horizon-mixins revision.
+    #[test]
+    fn the_manifest_targets_starling_0_9_3() {
+        let about = About {
+            id: "my-mod".into(),
+            name: "My Mod".into(),
+            version: "1.2.3".into(),
+            license: "MIT".into(),
+            authors: String::new(),
+        };
+        let manifest = manifest("my_mod", &about);
+        assert!(manifest.contains("api = \"0.2\"\n"), "{manifest}");
+        assert!(manifest.contains("side = \"client\"\n"), "{manifest}");
+        assert!(
+            manifest.contains(
+                "[native]\ngame = \"26.3\"\n\
+                 sunrise = \"e8f7d1528fd3384287110e52b62f770e0bae0df6\"\n\
+                 mixins = \"e59da9094f0c2fdda6c627fe9eff22dec6a906f0\"\n"
+            ),
+            "{manifest}"
+        );
     }
 }
